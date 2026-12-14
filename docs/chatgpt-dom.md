@@ -4,7 +4,7 @@ The Chrome extension and the Zotero panel find elements in the chatgpt.com page 
 
 ## Current selectors
 
-- Last checked: 2026-12-11 in Chrome with the Korean UI; sidebar on 2026-12-14. See "Verification log" below.
+- Last checked: 2026-12-11 in Chrome with the Korean UI; sidebar and chat rename on 2026-12-14. See "Verification log" below.
 
 | Element | Selectors (tried in order) | Checked | Symptom when broken |
 |---|---|---|---|
@@ -18,6 +18,10 @@ The Chrome extension and the Zotero panel find elements in the chatgpt.com page 
 | Upload in progress | `[role="progressbar"]` inside the form; disappears when done | ✅ | Sending before the upload finishes |
 | Upload failed | `[role="alert"]` containing "업로드 실패"/"Upload failed"; the send button is disabled | ✅ | Failure reported late |
 | Sidebar open/close | A narrow window collapses the sidebar. Open: `button[aria-label="Open sidebar"]`; close: `button[aria-label="Close sidebar"]` (a backdrop covering the page while open). Closing only works after the sidebar has finished sliding in | ✅ English, logged out / Korean labels "사이드바 열기·닫기" are guesses | Project not found while the sidebar is collapsed |
+| Chat title menu | `button[data-chat-title-menu]` above the conversation, showing the chat's name. A Radix menu: opens on `pointerdown`, not `click` | ✅ (wide window; narrow panel unverified) | Chats keep ChatGPT's own name (rename is logged, not reported) |
+| Rename item | a `[role="menu"] [role="menuitem"]` whose text starts with "이름 변경"/"Rename" (other items: 고정, 잠금, 공유, 보관, 삭제, 프로젝트 열기, 프로젝트로 이동, papers에서 제거) | ✅ Korean; English label is a guess | Same |
+| Rename input | `input[data-inline-rename-input]` (aria-label "채팅 제목") replaces the title, focused, holding the old name. Setting its value and pressing Enter saves; the name survives a reload | ✅ | Same |
+| Chat URL forms | A project chat is `/g/g-p-<hex>/c/<id>`; once open, the address bar shows `/g/g-p-<hex>-<name>/c/<id>`. Loading the `-<name>` form directly once landed on the project page instead of the chat (not reproduced on a second try) | ✅ | A linked chat taken for deleted, so Ask GPT opens a new chat |
 | Project | sidebar rows with `data-app-action-sidebar-project-label` (name) and `data-app-action-sidebar-project-id` (`g-p-…`). A new chat in it is `https://chatgpt.com/g/<id>/project` | ✅ | "Could not find the ChatGPT project" |
 
 ## Assumptions about behavior
@@ -26,9 +30,20 @@ The Chrome extension and the Zotero panel find elements in the chatgpt.com page 
 - **Drafts**: ChatGPT restores unsent drafts across pages (project pages included). Before an automatic send, a composer with text in it is left alone and Zotero is notified, so a draft of yours is never sent merged with the prompt.
 - **Finding the project**: a project given by name is found in the sidebar rows. A collapsed sidebar is opened briefly and closed again. The URL found is remembered in the Zotero preference `extensions.askgpt.projectUrls`, so the sidebar is not needed again. If it still cannot be found, set the project URL directly (see the README).
 - **Locale**: some checks (send, stop, upload failure) look at Korean or English text. For another UI language, add its wording in `chatgpt-dom.js`.
+- **Chat URLs**: links are stored in the `g-p-<hex>` form, chats are compared by their `/c/<id>` only, and a chat that lands elsewhere is loaded once more before it is taken for deleted.
+- **Renaming**: ChatGPT names a new chat itself around its first answer. The rename waits until no answer is running and the title has not changed for 4 s, renames, and checks again after 15 s and 30 s, renaming again if ChatGPT overwrote it (up to 3 times). It depends on the answer-in-progress selector, which is still unverified.
 - Sending is decided per job: "Ask GPT" only inserts the quote and leaves the caret after it; only "GPT summary" sends by itself.
 
 ## Fixing it
+
+If the chat title menu changes (renaming stops; the Zotero debug output shows `[askgpt] panel: rename failed: …` naming the step):
+
+1. Open any chat, click its name above the conversation and inspect the button: update `chatTitleButton`.
+2. Open the menu and inspect the rename item: update `RENAME_TEXT` (its label) or `menuItem` (its role). If the menu no longer opens on `pointerdown`, change `openChatTitleMenu`.
+3. Choose rename and inspect the input that appears: update `renameInput`. If Enter no longer saves, look for a save button and click it in `setTitle` (`chatgpt-driver.js`).
+4. If the title menu is gone, the sidebar row's "…" menu is the fallback: the row is `nav a[data-interactive-row-link]` with the chat's `href`.
+
+For other elements:
 
 1. On chatgpt.com, right-click the element → Inspect.
 2. Pick attributes that tend to last: `id`, `data-*`, `aria-label`, `type`. Avoid generated class names and generated ids such as `_r_10_`.
@@ -48,3 +63,6 @@ The Chrome extension and the Zotero panel find elements in the chatgpt.com page 
 - 2026-12-14: checked in the Claude app's built-in browser (logged out) at 600 px width.
   - Collapsed sidebar: "Open sidebar" opens it; "Close sidebar" (the backdrop) closes it once it has fully opened. Clicking while it was still sliding in did not close it.
   - `findProjectUrl`: returns `null` and closes the sidebar when no project row exists; with a fake project row it returns the URL and closes the sidebar. The real project list when logged in and the Korean labels are unverified.
+- 2026-12-14: checked with Claude in Chrome in the maintainer's Chrome (logged in, wide window), on the chat linked to a paper.
+  - Loading the chat's `g-p-<hex>-papers/c/<id>` URL landed on the project page once; the `g-p-<hex>/c/<id>` form opened the chat, and a second try of the first form also did.
+  - Chat title menu → "이름 변경" → `input[data-inline-rename-input]` → Enter renamed the chat; the new name survived a reload. `renameChat` from `chatgpt-driver.js`, injected into the page, renamed it in about 20 s. The original name was restored afterwards.

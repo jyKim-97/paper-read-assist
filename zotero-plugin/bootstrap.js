@@ -64,7 +64,7 @@ function chatLinks() {
 }
 
 function setChatLink(paperKey, url) {
-  if (url) chatLinksCache[paperKey] = url;
+  if (url) chatLinksCache[paperKey] = CANONICAL_CHAT_URL(url);
   else delete chatLinksCache[paperKey];
   const path = chatLinksPath();
   const data = JSON.stringify(chatLinksCache, null, 1);
@@ -79,7 +79,7 @@ function setChatLink(paperKey, url) {
 function onChatCreated(paperKey, url) {
   if (chatLinks()[paperKey] === url) return;
   setChatLink(paperKey, url);
-  notify('Linked this paper to the new ChatGPT chat.');
+  notify('Linked this paper to the ChatGPT chat.');
 }
 
 // Summary prompts, one per language, editable in Zotero Settings → Ask GPT. {title} is the paper title.
@@ -246,7 +246,7 @@ function onSelectionPopup({ reader, doc, params, append }) {
         return null;
       });
       const where = await deliver({
-        type: 'quote', send: false, ...projectFields(), paperKey, chatUrl: chatLinks()[paperKey], file, prompt: `[Paper: ${title} · p.${page}]\n${quote(text)}\n\n`,
+        type: 'quote', send: false, ...projectFields(), paperKey, chatTitle: title, chatUrl: chatLinks()[paperKey], file, prompt: `[Paper: ${title} · p.${page}]\n${quote(text)}\n\n`,
       });
       btn.textContent = where === 'waiting' ? 'Ask GPT (waiting for ChatGPT tab)' : 'Ask GPT ✓';
       notify(where === 'panel' ? 'Quoted in the ChatGPT panel.'
@@ -272,7 +272,7 @@ async function summarize(reader, force) {
       return;
     }
     const file = await readAttachment(item);
-    const job = { type: 'summarize', send: true, newChat: true, ...projectFields(), paperKey, prompt: summaryPrompt(title), file };
+    const job = { type: 'summarize', send: true, newChat: true, ...projectFields(), paperKey, chatTitle: title, prompt: summaryPrompt(title), file };
     if (Panel.isOpen()) notify('Attaching the paper and asking for a summary in the ChatGPT panel.');
     const where = await deliver(job);
     if (where === 'chrome') notify('Sent the paper and summary request to ChatGPT in Chrome.');
@@ -312,6 +312,22 @@ function summarizeTooltip(reader) {
     : 'GPT summary · no linked chat\nClick: attach paper and summarize / Right-click: menu';
 }
 
+// Links whatever chat is open (panel if open, else the Chrome tab) to the paper and names it after it.
+async function linkCurrentChat(reader) {
+  const { title, paperKey } = paperInfo(reader);
+  if (Panel.isOpen()) {
+    const url = Panel.currentChatUrl();
+    if (!url) {
+      notify('No ChatGPT chat is open in the panel.', true);
+      return;
+    }
+    onChatCreated(paperKey, url);
+    Panel.renameCurrentChat(title);
+    return;
+  }
+  if (!enqueue({ type: 'link', paperKey, chatTitle: title })) notify('No ChatGPT tab is connected.', true);
+}
+
 function showLinkMenu(reader, event) {
   const doc = Zotero.getMainWindow().document;
   doc.getElementById('askgpt-link-menu')?.remove();
@@ -328,6 +344,7 @@ function showLinkMenu(reader, event) {
   };
   add('Open linked chat', () => summarize(reader, false), linked);
   add('Summarize again (attach paper)', () => summarize(reader, true));
+  add('Link the chat open in ChatGPT to this paper', () => linkCurrentChat(reader));
   add('Unlink chat', () => {
     setChatLink(paperKey, null);
     notify('Unlinked this paper from its ChatGPT chat.');

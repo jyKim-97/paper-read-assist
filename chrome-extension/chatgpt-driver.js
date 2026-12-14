@@ -79,5 +79,37 @@ globalThis.ASKGPT_DRIVER = (() => {
     btn.click();
   }
 
-  return { run };
+  async function setTitle(title) {
+    if (!D.openChatTitleMenu()) throw new Error('the chat title button was not found');
+    const item = await waitFor(D.renameMenuItem, 5000, 'the Rename menu item');
+    item.click();
+    const input = await waitFor(D.renameInput, 5000, 'the rename input');
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    input.focus();
+    setter.call(input, title);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true, cancelable: true }));
+    await waitFor(() => !D.renameInput() && D.chatTitle() === title, 5000, 'the new chat title');
+  }
+
+  // Names the open chat after the paper. ChatGPT names a new chat itself around its first answer and
+  // that would overwrite ours, so wait for the answer and a settled title, and redo it if overwritten.
+  async function renameChat(title) {
+    if (!title) return;
+    await waitFor(() => !D.isGenerating(), 10 * 60 * 1000, 'the answer to finish');
+    let last = null;
+    let since = Date.now();
+    for (const t0 = Date.now(); Date.now() - t0 < 60000; await sleep(500)) {
+      const now = D.chatTitle();
+      if (now !== last) [last, since] = [now, Date.now()];
+      else if (now && Date.now() - since > 4000) break;
+    }
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (D.chatTitle() !== title) await setTitle(title);
+      await sleep(attempt === 0 ? 15000 : 30000);
+      if (D.chatTitle() === title) return;
+    }
+  }
+
+  return { run, renameChat };
 })();

@@ -17,9 +17,14 @@ globalThis.ASKGPT_DOM = (() => {
     projectRow: '[data-app-action-sidebar-project-label][data-app-action-sidebar-project-id]',
     // When the window is narrow ChatGPT collapses the sidebar and drops the project rows.
     openSidebar: ['button[aria-label="Open sidebar"]', 'button[aria-label="사이드바 열기"]', 'button[data-testid="open-sidebar-button"]'],
+    // Chat title above the conversation; its menu has "Rename", which swaps the title for an input.
+    chatTitleButton: ['button[data-chat-title-menu]'],
+    menuItem: '[role="menu"] [role="menuitem"]',
+    renameInput: ['input[data-inline-rename-input]'],
     closeSidebar: ['button[aria-label="Close sidebar"]', 'button[aria-label="사이드바 닫기"]', 'button[data-testid="close-sidebar-button"]'],
   };
   const UPLOAD_FAILED_TEXT = ['업로드 실패', 'Upload failed'];
+  const RENAME_TEXT = ['이름 변경', 'Rename'];
 
   const first = (selectors, root = document) => {
     for (const s of selectors) {
@@ -73,6 +78,17 @@ globalThis.ASKGPT_DOM = (() => {
       const id = this.projectId(project);
       return id ? `https://chatgpt.com/g/${id}/project` : null;
     },
+    chatTitle: () => (first(SEL.chatTitleButton)?.innerText || '').trim(),
+    // Radix menus open on pointerdown, not click.
+    openChatTitleMenu() {
+      const btn = first(SEL.chatTitleButton);
+      if (!btn) return false;
+      btn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'mouse' }));
+      return true;
+    },
+    renameMenuItem: () => [...document.querySelectorAll(SEL.menuItem)]
+      .find((e) => RENAME_TEXT.some((t) => e.innerText.trim().startsWith(t))) || null,
+    renameInput: () => first(SEL.renameInput),
     // Like projectUrl, but opens a collapsed sidebar briefly to read the project rows.
     // The sidebar slides in; closing it (a click on its backdrop) only works once it has arrived.
     async findProjectUrl(project) {

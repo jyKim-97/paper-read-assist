@@ -16,6 +16,8 @@ var PROJECT_NOT_FOUND = (project) => `Could not find the ChatGPT project "${proj
 // Compare chats by their /c/<id>: ChatGPT writes the project part of the path in more than one form
 // (g-p-<hex> or g-p-<hex>-<name>), so whole paths of the same chat can differ.
 var PANEL_CHAT_ID = (path) => (/\/c\/([0-9a-z-]{8,})/i.exec(path || '') || [])[1] || path;
+// The g-p-<hex>-<name> form sometimes lands on the project page when loaded directly; g-p-<hex> does not.
+var CANONICAL_CHAT_URL = (url) => url && url.replace(/(\/g\/g-p-[0-9a-f]+)-[^/]+/i, '$1');
 
 var Panel = {
   _chromeHandle: null,
@@ -155,14 +157,15 @@ var Panel = {
     const token = ++this._runToken;
     let fresh = !!job.newChat || !job.chatUrl;
     if (!fresh) {
-      const want = Services.io.newURI(job.chatUrl).filePath;
-      if (PANEL_CHAT_ID(this._path(browser)) !== PANEL_CHAT_ID(want)) {
-        await this._loadAndSettle(browser, job.chatUrl);
-        if (PANEL_CHAT_ID(this._path(browser)) !== PANEL_CHAT_ID(want)) {
-          Zotero.debug(`[askgpt] panel: linked chat ${want} redirected to ${this._path(browser)}; unlinking`);
-          if (this.onChatStale) this.onChatStale(job.paperKey);
-          fresh = true;
-        }
+      const url = CANONICAL_CHAT_URL(job.chatUrl);
+      const want = Services.io.newURI(url).filePath;
+      const here = () => PANEL_CHAT_ID(this._path(browser)) === PANEL_CHAT_ID(want);
+      // A chat that only lands on the project page once is not taken for deleted; try once more.
+      for (let i = 0; i < 2 && !here(); i++) await this._loadAndSettle(browser, url);
+      if (!here()) {
+        Zotero.debug(`[askgpt] panel: linked chat ${want} redirected to ${this._path(browser)}; unlinking`);
+        if (this.onChatStale) this.onChatStale(job.paperKey);
+        fresh = true;
       }
     }
     if (fresh) {
@@ -181,16 +184,32 @@ var Panel = {
       );
       if (error) throw new Error(error);
     }
-    if (fresh && job.paperKey) this._watchForChat(browser, job.paperKey, token);
+    if (fresh && job.paperKey) this._watchForChat(browser, job.paperKey, token, job.chatTitle);
+  },
+
+  // The chat open in the panel, or null.
+  currentChatUrl() {
+    const browser = Zotero.getMainWindow().document.getElementById('askgpt-browser');
+    const path = browser && this._path(browser);
+    return path && PANEL_CHAT_PATH.test(path) ? CANONICAL_CHAT_URL('https://chatgpt.com' + path) : null;
+  },
+
+  // Renames the open chat after the paper; a failure only costs the name.
+  renameCurrentChat(title) {
+    const browser = Zotero.getMainWindow().document.getElementById('askgpt-browser');
+    this._eval(browser, 'ASKGPT_DRIVER.renameChat(__args).then(() => "", (e) => String((e && e.message) || e))', title)
+      .then((error) => error && Zotero.debug(`[askgpt] panel: rename failed: ${error}`))
+      .catch((e) => Zotero.debug(`[askgpt] panel: rename failed: ${e}`));
   },
 
   // A new chat gets its /c/<id> URL when its first message is sent, which for a quote may be minutes later.
-  async _watchForChat(browser, paperKey, token) {
+  async _watchForChat(browser, paperKey, token, title) {
     const t0 = Date.now();
     while (token === this._runToken && Date.now() - t0 < 30 * 60 * 1000) {
       const path = this._path(browser);
       if (PANEL_CHAT_PATH.test(path)) {
-        if (this.onChatCreated) this.onChatCreated(paperKey, 'https://chatgpt.com' + path);
+        if (this.onChatCreated) this.onChatCreated(paperKey, CANONICAL_CHAT_URL('https://chatgpt.com' + path));
+        this.renameCurrentChat(title);
         return;
       }
       await Zotero.Promise.delay(1000);

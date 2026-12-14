@@ -37,7 +37,7 @@ Panel closed:  Zotero reader ──(queue)──▶ Zotero local server 127.0.0.
 - **Zotero panel**: the speech-bubble button in the reader toolbar shows or hides the panel. Log in to ChatGPT inside the panel once (it does not share Chrome's login). Drag the divider to resize; the width and open state are remembered. While the panel is open, every job goes to it.
 - **Chrome**: while the panel is closed, jobs go to Chrome. Keep the Zotero and Chrome windows side by side; the chatgpt.com tab must be **visible** to pick up jobs.
 
-- **GPT summary** (document button in the reader toolbar): opens the ChatGPT chat linked to this paper. Without one, or with **Shift+click**, it opens a new chat in the `papers` project, attaches the paper and asks for a summary. **Right-click** for "Open linked chat / Summarize again / Unlink chat" and the summary language; hover to see whether a chat is linked.
+- **GPT summary** (document button in the reader toolbar): opens the ChatGPT chat linked to this paper. Without one, or with **Shift+click**, it opens a new chat in the `papers` project, attaches the paper and asks for a summary. **Right-click** for "Open linked chat / Summarize again / Link the chat open in ChatGPT to this paper / Unlink chat" and the summary language; hover to see whether a chat is linked.
 - **Ask GPT** (select text → popup button): quotes the selection in the ChatGPT composer **without sending it**. Focus moves to ChatGPT with the caret below the quote, so type your question and press Enter yourself. Pressing it again appends another quote. It goes to the chat linked to this paper; without one it opens a new chat in the `papers` project and **attaches the paper first**.
 - For general questions, just type in ChatGPT.
 
@@ -68,7 +68,8 @@ A project given by name is looked up once in the ChatGPT sidebar (a collapsed si
 
 ### Paper ↔ chat links
 
-- When a new chat is created (the summary is sent, or you send your question under a quote), its URL is linked to the paper.
+- When a new chat is created (the summary is sent, or you send your question under a quote), its URL is linked to the paper and the chat is **renamed to the paper's title** once ChatGPT has answered.
+- To link a chat yourself (for example an older summary), open it in ChatGPT and choose "Link the chat open in ChatGPT to this paper" from the summary button's right-click menu. It is renamed too.
 - Links are stored in `<Zotero data directory>/askgpt/chats.json` (usually `~/Zotero/askgpt/chats.json`). The file stays on this computer and is **not synced by Zotero**, so people sharing a group library never see your chats.
 - If a linked chat is deleted in ChatGPT, this is detected the next time it is opened: the link is dropped and a new chat is started.
 
@@ -83,6 +84,7 @@ A project given by name is looked up once in the ChatGPT sidebar (a collapsed si
 
 ## Status
 
+- 2026-12-14: New paper chats are renamed to the paper's title; "Link the chat open in ChatGPT to this paper" menu item; linked chats are loaded through their `g-p-<hex>` URL and retried once, because the `-<name>` form once landed on the project page (v0.6.5). Renaming was checked in Chrome on a wide window; in the narrow Zotero panel it is unverified.
 - 2026-12-14: Fixed Ask GPT opening a new chat although the paper had a linked chat: ChatGPT writes a project chat's path in more than one form (`g-p-<hex>` or `g-p-<hex>-<name>`), which looked like a deleted chat. Chats are now compared by their `/c/<id>` (v0.6.4).
 - 2026-12-14: Separate Korean and English summary prompts, editable in the settings pane; the Korean one keeps technical terms in English (v0.6.3). Not yet tried in Zotero.
 - 2026-12-14: "Ask GPT" pane in Zotero Settings (summary language, default Korean; ChatGPT project) and a language choice in the summary right-click menu (v0.6.2). The pane was not opened in Zotero before release.

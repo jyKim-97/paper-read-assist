@@ -22,12 +22,17 @@
     location.href = url;
   }
 
+  // The g-p-<hex>-<name> form sometimes lands on the project page when loaded directly; g-p-<hex> does not.
+  const canonical = (url) => url && url.replace(/(\/g\/g-p-[0-9a-f]+)-[^/]+/i, '$1');
+  const renameChat = (title) => DRIVER.renameChat(title).catch((e) => console.debug('[askgpt] rename failed', e));
+
   // A new chat gets its /c/<id> URL when its first message is sent, which for a quote may be minutes later.
   async function watchForChat(job, token) {
     const t0 = Date.now();
     while (token === runToken && Date.now() - t0 < 30 * 60 * 1000) {
       if (CHAT_PATH.test(location.pathname)) {
-        report(job, true, '', { chatUrl: location.origin + location.pathname });
+        report(job, true, '', { chatUrl: canonical(location.origin + location.pathname) });
+        renameChat(job.chatTitle);
         return;
       }
       await sleep(1000);
@@ -43,8 +48,20 @@
     busy = true;
     const token = ++runToken;
     try {
+      // "Link the chat open in ChatGPT to this paper".
+      if (job.type === 'link') {
+        if (!CHAT_PATH.test(location.pathname)) throw new Error('No ChatGPT chat is open in this tab.');
+        report(job, true, '', { chatUrl: canonical(location.origin + location.pathname) });
+        renameChat(job.chatTitle);
+        return;
+      }
       if (job._expect) {
         await sleep(1200); // ChatGPT may still redirect client-side (e.g. a deleted chat)
+        // A chat that only lands on the project page once is not taken for deleted; try once more.
+        if (chatId(location.pathname) !== chatId(job._expect) && !job._retried) {
+          await navigate({ ...job, _retried: true }, location.origin + job._expect);
+          return;
+        }
         if (chatId(location.pathname) !== chatId(job._expect)) {
           report(job, true, '', { stale: true });
           job = { ...job, chatUrl: null, _expect: null, _arrived: false };
@@ -61,9 +78,9 @@
           await navigate({ ...job, newChat: false, _arrived: true, _fresh: true }, target);
           return;
         }
-        const want = new URL(job.chatUrl).pathname;
+        const want = new URL(canonical(job.chatUrl)).pathname;
         if (chatId(location.pathname) !== chatId(want)) {
-          await navigate({ ...job, _arrived: true, _expect: want }, job.chatUrl);
+          await navigate({ ...job, _arrived: true, _expect: want }, canonical(job.chatUrl));
           return;
         }
       }
