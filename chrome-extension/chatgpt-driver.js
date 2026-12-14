@@ -11,7 +11,7 @@ globalThis.ASKGPT_DRIVER = (() => {
       if (v) return v;
       await sleep(250);
     }
-    throw new Error(`${label} 확인 실패 (docs/chatgpt-dom.md 참고)`);
+    throw new Error(`Timed out waiting for ${label} (see docs/chatgpt-dom.md)`);
   }
 
   function base64ToBytes(b64) {
@@ -34,10 +34,10 @@ globalThis.ASKGPT_DRIVER = (() => {
         target.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt }));
       }
     }
-    await waitFor(() => D.hasAttachment(file.name), 30000, '첨부 파일 표시');
+    await waitFor(() => D.hasAttachment(file.name), 30000, 'the attachment chip');
     // The send button stays enabled during upload; the chip's progress bar is the reliable signal.
-    await waitFor(() => !D.isUploading() || D.uploadFailed(), 180000, '업로드 완료');
-    if (D.uploadFailed()) throw new Error('ChatGPT에서 파일 업로드가 실패했습니다');
+    await waitFor(() => !D.isUploading() || D.uploadFailed(), 180000, 'the upload to finish');
+    if (D.uploadFailed()) throw new Error('ChatGPT failed to upload the file');
   }
 
   function insertText(el, text) {
@@ -59,7 +59,7 @@ globalThis.ASKGPT_DRIVER = (() => {
   // job.send false: insert the quote and leave the caret after it for the user's question.
   // job.file: attached first (callers pass it only when the chat is new).
   async function run(job, hooks = {}) {
-    const composer = await waitFor(D.composer, 20000, '입력창');
+    const composer = await waitFor(D.composer, 20000, 'the composer');
     if (!job.send) {
       if (job.file) await attach(job.file, composer);
       if (hooks.focus) await hooks.focus();
@@ -67,15 +67,15 @@ globalThis.ASKGPT_DRIVER = (() => {
       insertText(composer, sep + job.prompt);
       return;
     }
-    await waitFor(() => !D.isGenerating(), 10 * 60 * 1000, '이전 답변 완료');
+    await waitFor(() => !D.isGenerating(), 10 * 60 * 1000, 'the previous answer to finish');
     // ChatGPT restores unsent drafts across pages; never send our prompt merged with the user's draft.
-    if (D.composerText(composer)) throw new Error('ChatGPT 입력창에 작성 중인 글이 있어 보내지 않았습니다');
+    if (D.composerText(composer)) throw new Error('Not sent: the ChatGPT composer already has a draft');
     if (job.file) await attach(job.file, composer);
     insertText(composer, job.prompt);
     const btn = await waitFor(() => {
       const b = D.sendButton();
       return b && !b.disabled ? b : null;
-    }, 180000, '전송 버튼');
+    }, 180000, 'the send button');
     btn.click();
   }
 

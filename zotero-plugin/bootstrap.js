@@ -79,14 +79,22 @@ function setChatLink(paperKey, url) {
 function onChatCreated(paperKey, url) {
   if (chatLinks()[paperKey] === url) return;
   setChatLink(paperKey, url);
-  notify('이 논문을 방금 만든 ChatGPT 대화와 연결했습니다.');
+  notify('Linked this paper to the new ChatGPT chat.');
+}
+
+// The language ChatGPT answers the summary in, e.g. "Korean".
+const LANGUAGE_PREF = 'extensions.askgpt.summaryLanguage';
+
+function summaryLanguage() {
+  const pref = Zotero.Prefs.get(LANGUAGE_PREF, true);
+  return typeof pref === 'string' && pref.trim() ? pref.trim() : 'English';
 }
 
 const PROMPTS = {
   summarize: (title) =>
-    `첨부한 논문 「${title}」을 한국어로 요약해 주세요.\n` +
-    '1) 연구 질문과 동기 2) 방법 3) 핵심 결과 4) 한계와 열린 질문 순서로 정리하고, ' +
-    '각 항목마다 근거가 되는 섹션·그림·표 번호와 페이지를 표시해 주세요.',
+    `Summarize the attached paper "${title}" in ${summaryLanguage()}.\n` +
+    'Cover 1) research question and motivation, 2) method, 3) key results, 4) limitations and open questions. ' +
+    'For each point, cite the section, figure or table number and the page it comes from.',
 };
 
 let Timer;
@@ -138,7 +146,7 @@ StatusEndpoint.prototype = {
     if (projectName && projectUrl) rememberProjectUrl(projectName, projectUrl);
     if (paperKey && chatUrl) onChatCreated(paperKey, chatUrl);
     if (paperKey && stale) setChatLink(paperKey, null);
-    if (!ok) notify(`ChatGPT 전송 실패: ${message || '알 수 없는 오류'}`, true);
+    if (!ok) notify(`ChatGPT request failed: ${message || 'unknown error'}`, true);
     return 204;
   },
 };
@@ -165,7 +173,7 @@ function quote(text) {
 
 async function readAttachment(item) {
   const path = await item.getFilePathAsync();
-  if (!path) throw new Error('첨부 파일이 로컬에 없습니다.');
+  if (!path) throw new Error('The attachment file is not available locally.');
   const bytes = await IOUtils.read(path);
   let base64;
   if (typeof bytes.toBase64 === 'function') {
@@ -203,7 +211,7 @@ function onSelectionPopup({ reader, doc, params, append }) {
   const btn = doc.createElement('button');
   btn.className = 'toolbar-button wide-button';
   btn.textContent = 'Ask GPT';
-  btn.title = '선택한 문장을 ChatGPT 입력창에 인용합니다 (전송하지 않음)';
+  btn.title = 'Quote the selection in the ChatGPT composer (not sent)';
   btn.addEventListener('click', async () => {
     const { item, title, paperKey } = paperInfo(reader);
     try {
@@ -214,15 +222,15 @@ function onSelectionPopup({ reader, doc, params, append }) {
         return null;
       });
       const where = await deliver({
-        type: 'quote', send: false, ...projectFields(), paperKey, chatUrl: chatLinks()[paperKey], file, prompt: `[논문: ${title} · p.${page}]\n${quote(text)}\n\n`,
+        type: 'quote', send: false, ...projectFields(), paperKey, chatUrl: chatLinks()[paperKey], file, prompt: `[Paper: ${title} · p.${page}]\n${quote(text)}\n\n`,
       });
-      btn.textContent = where === 'waiting' ? 'Ask GPT (ChatGPT 탭 대기 중)' : 'Ask GPT ✓';
-      notify(where === 'panel' ? 'ChatGPT 패널 입력창에 인용을 넣었습니다.'
-        : where === 'chrome' ? 'Chrome의 ChatGPT로 인용을 보냈습니다 (패널이 닫혀 있음).'
-          : 'ChatGPT 탭이 연결되지 않았습니다 (패널이 닫혀 있음).', where === 'waiting');
+      btn.textContent = where === 'waiting' ? 'Ask GPT (waiting for ChatGPT tab)' : 'Ask GPT ✓';
+      notify(where === 'panel' ? 'Quoted in the ChatGPT panel.'
+        : where === 'chrome' ? 'Sent the quote to ChatGPT in Chrome (panel is closed).'
+          : 'No ChatGPT tab is connected (panel is closed).', where === 'waiting');
     } catch (e) {
       Zotero.logError(e);
-      notify(`Ask GPT 실패: ${e.message}`, true);
+      notify(`Ask GPT failed: ${e.message}`, true);
     }
   });
   append(btn);
@@ -235,18 +243,18 @@ async function summarize(reader, force) {
     const link = chatLinks()[paperKey];
     if (link && !force) {
       const where = await deliver({ type: 'open', ...projectFields(), paperKey, chatUrl: link });
-      if (where === 'waiting') notify('ChatGPT 탭이 연결되지 않았습니다.', true);
-      else notify('이미 요약한 대화로 이동했습니다. 새로 요약하려면 Shift+클릭하세요.');
+      if (where === 'waiting') notify('No ChatGPT tab is connected.', true);
+      else notify('Opened the chat already linked to this paper. Shift+click to summarize again.');
       return;
     }
     const file = await readAttachment(item);
     const job = { type: 'summarize', send: true, newChat: true, ...projectFields(), paperKey, prompt: PROMPTS.summarize(title), file };
-    if (Panel.isOpen()) notify('ChatGPT 패널에 논문을 첨부하고 요약을 요청합니다.');
+    if (Panel.isOpen()) notify('Attaching the paper and asking for a summary in the ChatGPT panel.');
     const where = await deliver(job);
-    if (where === 'chrome') notify('Chrome의 ChatGPT로 논문과 요약 요청을 보냈습니다.');
-    if (where === 'waiting') notify('ChatGPT 탭이 연결되지 않았습니다. chatgpt.com 탭을 열거나 ChatGPT 패널을 켜면 전송됩니다.', true);
+    if (where === 'chrome') notify('Sent the paper and summary request to ChatGPT in Chrome.');
+    if (where === 'waiting') notify('No ChatGPT tab is connected. It will be sent once a chatgpt.com tab or the ChatGPT panel is open.', true);
   } catch (e) {
-    notify(`요약 요청 실패: ${e.message}`, true);
+    notify(`Summary request failed: ${e.message}`, true);
   }
 }
 
@@ -260,7 +268,9 @@ const ICONS = {
     + '<path d="M9.5 1.75V5h3.25"/><path d="M5.5 8h3M5.5 10.5h5"/>'
     + '<path d="M12.5 9.75l.45 1.05 1.05.45-1.05.45-.45 1.05-.45-1.05-1.05-.45 1.05-.45z" fill="currentColor"/></svg>',
   // Window with a right sidebar: toggle the ChatGPT panel.
-  panel: SVG_OPEN + '<rect x="1.75" y="2.75" width="12.5" height="10.5" rx="1.5"/><path d="M9.75 2.75v10.5"/></svg>',
+  // Speech bubble.
+  panel: SVG_OPEN + '<path d="M3.25 2.25h9.5a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5H7.5l-3 2.5v-2.5H3.25a1.5 1.5 0 0 1-1.5-1.5v-6a1.5 1.5 0 0 1 1.5-1.5z"/>'
+    + '<path d="M5 6.75h.01M8 6.75h.01M11 6.75h.01" stroke-width="1.75"/></svg>',
 };
 
 function iconButton(doc, icon, title) {
@@ -274,8 +284,8 @@ function iconButton(doc, icon, title) {
 
 function summarizeTooltip(reader) {
   return chatLinks()[paperInfo(reader).paperKey]
-    ? 'GPT 요약 · 연결된 대화 있음\n클릭: 대화 열기 / Shift+클릭: 새로 요약 / 우클릭: 메뉴'
-    : 'GPT 요약 · 연결된 대화 없음\n클릭: 논문을 첨부해 요약 / 우클릭: 메뉴';
+    ? 'GPT summary · linked chat\nClick: open chat / Shift+click: summarize again / Right-click: menu'
+    : 'GPT summary · no linked chat\nClick: attach paper and summarize / Right-click: menu';
 }
 
 function showLinkMenu(reader, event) {
@@ -292,11 +302,11 @@ function showLinkMenu(reader, event) {
     item.addEventListener('command', onCommand);
     popup.append(item);
   };
-  add('연결된 대화 열기', () => summarize(reader, false), linked);
-  add('새로 요약 (논문 첨부)', () => summarize(reader, true));
-  add('대화 연결 해제', () => {
+  add('Open linked chat', () => summarize(reader, false), linked);
+  add('Summarize again (attach paper)', () => summarize(reader, true));
+  add('Unlink chat', () => {
     setChatLink(paperKey, null);
-    notify('이 논문과 ChatGPT 대화의 연결을 해제했습니다.');
+    notify('Unlinked this paper from its ChatGPT chat.');
   }, linked);
   (doc.querySelector('popupset') || doc.documentElement).append(popup);
   popup.openPopupAtScreen(event.screenX, event.screenY, true);
@@ -319,7 +329,7 @@ function renderToolbar({ reader, doc, append }) {
     e.preventDefault();
     showLinkMenu(reader, e);
   });
-  const panel = iconButton(doc, 'panel', 'ChatGPT 패널 열기/닫기');
+  const panel = iconButton(doc, 'panel', 'Show/hide ChatGPT panel');
   panel.addEventListener('click', () => Panel.toggle());
   // Each append() becomes its own section; two buttons in one section stack vertically.
   append(summary);

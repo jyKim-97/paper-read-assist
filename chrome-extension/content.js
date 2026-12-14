@@ -52,7 +52,7 @@
           let target = job.projectUrl || (job.project ? null : D.homeUrl);
           if (!target) {
             target = await D.findProjectUrl(job.project);
-            if (!target) throw new Error(`ChatGPT에서 프로젝트 "${job.project}"를 찾지 못했습니다. 사이드바를 연 상태에서 다시 시도해 주세요.`);
+            if (!target) throw new Error(`Could not find the ChatGPT project "${job.project}". Open the ChatGPT sidebar and try again.`);
             if (!/^https:\/\//.test(job.project)) report(job, true, '', { projectName: job.project, projectUrl: target });
           }
           await navigate({ ...job, newChat: false, _arrived: true, _fresh: true }, target);

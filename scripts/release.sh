@@ -22,7 +22,7 @@ make xpi
 git commit -qam "Release ${TAG}"
 git tag "$TAG"
 git push -q origin HEAD "$TAG"
-gh release create "$TAG" "$XPI" --repo "$REPO" --title "$TAG" --notes "Zotero: 도구 → 플러그인 → 업데이트 확인. Chrome 확장: chrome://extensions에서 새로고침."
+gh release create "$TAG" "$XPI" --repo "$REPO" --title "$TAG" --notes "Zotero: Tools → Plugins → gear → Check for Updates. Chrome extension: git pull, then reload it in chrome://extensions."
 
 # 2. Only now point the update manifest at it, so Zotero never sees a link that is not there yet.
 HASH="sha256:$(shasum -a 256 "$XPI" | cut -d' ' -f1)"

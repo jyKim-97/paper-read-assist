@@ -1,22 +1,24 @@
-# Zotero와 ChatGPT 구독 웹을 잇는 방식
+# Connecting Zotero to the ChatGPT web subscription
 
-- 날짜: 2026-12-11
-- 상태: 적용 중
-- 범위: paper-read-assist 전체
+- Date: 2026-12-11
+- Status: in effect
+- Scope: all of paper-read-assist
 
-## 결정
-Zotero 리더에서 읽으면서 ChatGPT 구독(chatgpt.com 웹)을 그대로 쓴다. Zotero 플러그인이 작업을 대기열에 넣고, Chrome 확장이 Zotero 내장 서버(127.0.0.1:23119)를 롱폴링해 가져가 chatgpt.com 페이지에 입력·첨부·전송한다. 논문 대화는 ChatGPT 프로젝트(기본 `papers`, 사용자가 지정 가능) 안에 만든다.
+## Decision
+Read in the Zotero reader and use the ChatGPT subscription (the chatgpt.com web app) as is. The Zotero plugin queues jobs; a Chrome extension long-polls Zotero's built-in server (127.0.0.1:23119), picks them up and types, attaches and sends them in the chatgpt.com page. Paper chats are created inside a ChatGPT project (`papers` by default, configurable).
 
-추가 (같은 날): Zotero 메인 창 오른쪽에 ChatGPT 패널(내장 remote browser + window actor)을 두고, 패널이 열려 있으면 작업을 패널로 보낸다. 사용자가 로그인·봇 확인은 직접 처리하고 패널 폭은 조절하기로 해서 Chrome 탭을 오가지 않는 쪽을 택했다. Chrome 경로는 패널이 닫혀 있을 때의 대안으로 유지하고, 화면 조작 코드(`chatgpt-dom.js`, `chatgpt-driver.js`)는 두 경로가 공유한다.
+Addition (same day): a ChatGPT panel on the right of Zotero's main window (a built-in remote browser plus a window actor) receives jobs whenever it is open. The user handles login and bot checks and resizes the panel, which removes switching to a Chrome tab. The Chrome path stays as the fallback when the panel is closed, and both paths share the page code (`chatgpt-dom.js`, `chatgpt-driver.js`).
 
-추가 (2026-12-14): 논문 ↔ ChatGPT 대화 연결은 Zotero 데이터 폴더의 `askgpt/chats.json`에 둔다. 링크 첨부는 눈에 보이지만 Zotero 동기화로 그룹 라이브러리 사용자에게까지 퍼지고, 설정값(`prefs.js`)은 논문 수에 따라 계속 커져서 제외했다. 보이지 않는 단점은 툴팁의 연결 표시와 우클릭 "연결 해제" 메뉴로 보완한다.
+Addition (2026-12-14): paper ↔ chat links live in `askgpt/chats.json` in the Zotero data directory. Link attachments are visible but Zotero sync would spread them to everyone sharing a group library, and a preference (`prefs.js`) grows with every paper, so both were rejected. The tooltip's link status and the right-click "Unlink chat" item make the links visible instead.
 
-## 이유와 영향
-- API 키 방식은 추가 비용이 들고 지금의 ChatGPT 대화 흐름을 쓰지 못해 제외했다.
-- `?q=` URL 방식은 매번 새 대화라 맥락이 끊기고 첨부가 안 된다. macOS 키보드 자동화는 창 포커스를 빼앗고 업로드 완료·답변 생성 중 여부를 알 수 없다.
-- Native messaging이나 별도 로컬 서버는 설치할 것이 늘어난다. Zotero 서버를 재사용하면 플러그인과 확장 두 개만 설치하면 된다.
-- 대가: chatgpt.com 화면 구조가 바뀌면 선택자를 고쳐야 한다 ([chatgpt-dom.md](../chatgpt-dom.md)). chatgpt.com 탭이 보이는 상태로 열려 있어야 한다.
-- 브라우저는 Chrome 기준이지만, 같은 확장이 Chromium 계열(Edge, Brave, Arc 등)에서도 동작한다.
+Addition (2026-12-14): the plugin is published from a public GitHub repository; `updates.json` on `main` points at the xpi of the latest GitHub release, so Zotero's "Check for Updates" works. Zotero rejects update manifests over plain HTTP by default, so serving them from Zotero's local server would have required turning that check off.
 
-## 관련 문서
+## Reasons and consequences
+- An API key costs extra and does not reuse the existing ChatGPT conversation flow.
+- `?q=` URLs start a new chat every time and cannot attach files. macOS keyboard automation steals focus and cannot tell whether an upload finished or an answer is still running.
+- Native messaging or a separate local server adds things to install. Reusing Zotero's server means installing only the plugin and the extension.
+- Cost: selectors need fixing when chatgpt.com changes ([chatgpt-dom.md](../chatgpt-dom.md)). For the Chrome path the chatgpt.com tab must be open and visible.
+- The extension targets Chrome but also runs in other Chromium browsers (Edge, Brave, Arc).
+
+## Related
 - [README](../../README.md)

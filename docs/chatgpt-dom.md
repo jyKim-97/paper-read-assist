@@ -1,50 +1,50 @@
-# ChatGPT 웹 화면 의존 사항
+# What the code relies on in the ChatGPT page
 
-Chrome 확장은 chatgpt.com 페이지의 요소를 직접 찾아 입력·첨부·전송합니다. ChatGPT 화면이 바뀌면 이 부분이 깨지므로, 의존 사항과 고치는 방법을 여기에 모읍니다. 선택자(selector)는 모두 [`chrome-extension/chatgpt-dom.js`](../chrome-extension/chatgpt-dom.js) 한 파일에만 있습니다.
+The Chrome extension and the Zotero panel find elements in the chatgpt.com page to type, attach and send. When ChatGPT changes its page this breaks, so the dependencies and the fix procedure are collected here. Every selector lives in one file: [`chrome-extension/chatgpt-dom.js`](../chrome-extension/chatgpt-dom.js).
 
-## 현재 선택자
+## Current selectors
 
-- 마지막 확인: 2026-12-11, Chrome, 한국어 UI. 확인 방법은 아래 "확인 기록" 참고.
+- Last checked: 2026-12-11 in Chrome with the Korean UI; sidebar on 2026-12-14. See "Verification log" below.
 
-| 항목 | 선택자 (위에서부터 시도) | 확인 | 깨지면 나타나는 증상 |
+| Element | Selectors (tried in order) | Checked | Symptom when broken |
 |---|---|---|---|
-| 입력 폼 | `form[data-chatgpt-composer]` | ✅ | 첨부 확인·전송 버튼 찾기 실패 |
-| 입력창 | `div.ProseMirror[contenteditable="true"]` (`#prompt-textarea`는 더 이상 없음, 예비로 남김) | ✅ | "입력창 확인 실패" |
-| 텍스트 입력 | 입력창에 `paste` 이벤트. 줄바꿈 유지됨 | ✅ | 텍스트가 안 들어가거나 한 줄로 합쳐짐 |
-| 전송 버튼 | 폼 안의 `button[type="submit"]` (aria-label "보내기", `data-testid` 없음). 중지 버튼으로 바뀐 경우 제외 | ✅ (클릭은 미확인) | "전송 버튼 확인 실패" |
-| 답변 생성 중 | `button[data-testid="stop-button"]`, 폼 안의 aria-label에 "중지"/"Stop"이 들어간 버튼 | ❌ 미확인 (확인하려면 실제로 보내야 함) | 답변 중에 다음 질문이 끼어듦 |
-| 파일 입력 | `input[type="file"]:not([accept^="image"])` (aria-label "파일 첨부"). 이미지 전용 입력도 3개 더 있음 | ✅ | "첨부 파일 표시 확인 실패" |
-| 첨부 표시 | 폼 텍스트에 파일 이름이 보임 | ✅ | 첨부 확인 실패 |
-| 업로드 진행 중 | 폼 안 `[role="progressbar"]`. 끝나면 사라짐 | ✅ | 업로드 전에 전송될 수 있음 |
-| 업로드 실패 | `[role="alert"]`에 "업로드 실패". 이때 전송 버튼은 비활성화 | ✅ | 실패를 늦게 알림 ("전송 버튼 확인 실패") |
-| 사이드바 열기/닫기 | 좁은 창에서는 사이드바가 접힘. 열기 `button[aria-label="Open sidebar"]`, 닫기 `button[aria-label="Close sidebar"]`(열렸을 때 화면 전체를 덮는 배경). 사이드바가 다 열린 뒤에 눌러야 닫힘 | ✅ (영문, 로그아웃 화면) / 한국어 라벨 "사이드바 열기·닫기"는 추정 | 접힌 사이드바에서 프로젝트를 못 찾음 |
-| 프로젝트 | 사이드바 행의 `data-app-action-sidebar-project-label`(이름), `data-app-action-sidebar-project-id`(`g-p-…`). 새 대화 주소는 `https://chatgpt.com/g/<id>/project` | ✅ | "프로젝트를 찾지 못했습니다" |
+| Composer form | `form[data-chatgpt-composer]` | ✅ | Attachment check or send button lookup fails |
+| Composer | `div.ProseMirror[contenteditable="true"]` (`#prompt-textarea` no longer exists; kept as a fallback) | ✅ | "Timed out waiting for the composer" |
+| Typing | a `paste` event on the composer; keeps line breaks | ✅ | Text missing or merged onto one line |
+| Send button | `button[type="submit"]` inside the form (aria-label "보내기"/"Send", no `data-testid`), excluding the stop button | ✅ (clicking unverified) | "Timed out waiting for the send button" |
+| Answer in progress | `button[data-testid="stop-button"]`, or a form button whose aria-label contains "중지"/"Stop" | ❌ unverified (needs a real send) | A new prompt cuts into a running answer |
+| File input | `input[type="file"]:not([accept^="image"])` (aria-label "파일 첨부"). Three image-only inputs also exist | ✅ | "Timed out waiting for the attachment chip" |
+| Attachment chip | the file name appears in the form text | ✅ | Attachment check fails |
+| Upload in progress | `[role="progressbar"]` inside the form; disappears when done | ✅ | Sending before the upload finishes |
+| Upload failed | `[role="alert"]` containing "업로드 실패"/"Upload failed"; the send button is disabled | ✅ | Failure reported late |
+| Sidebar open/close | A narrow window collapses the sidebar. Open: `button[aria-label="Open sidebar"]`; close: `button[aria-label="Close sidebar"]` (a backdrop covering the page while open). Closing only works after the sidebar has finished sliding in | ✅ English, logged out / Korean labels "사이드바 열기·닫기" are guesses | Project not found while the sidebar is collapsed |
+| Project | sidebar rows with `data-app-action-sidebar-project-label` (name) and `data-app-action-sidebar-project-id` (`g-p-…`). A new chat in it is `https://chatgpt.com/g/<id>/project` | ✅ | "Could not find the ChatGPT project" |
 
-## 동작에서 화면에 기대는 가정
+## Assumptions about behavior
 
-- **업로드 완료 판정**: 업로드 중에도 전송 버튼은 **활성 상태**입니다. 그래서 전송 버튼 대신 진행 표시줄이 사라지는 것으로 완료를 판정합니다.
-- **작성 중인 초안**: ChatGPT는 보내지 않은 초안을 페이지를 옮겨도(프로젝트 페이지 포함) 다시 채워 넣습니다. 확장은 입력창에 글이 있으면 사용자 초안과 섞지 않도록 **보내지 않고** Zotero에 알립니다.
-- **프로젝트 찾기**: 이름으로 지정하면 사이드바의 프로젝트 행에서 찾습니다. 사이드바가 접혀 있으면 잠깐 열어 찾고 다시 닫습니다. 한 번 찾은 주소는 Zotero 설정 `extensions.askgpt.projectUrls`에 기억해서 다음부터는 사이드바를 보지 않습니다. 그래도 못 찾으면 프로젝트 URL을 직접 지정합니다 (README 참고).
-- **locale**: 전송·중지·업로드 실패 판정 일부는 한국어/영어 문구를 봅니다. 다른 언어 UI에서는 `chatgpt-dom.js`에 문구를 추가해야 합니다.
-- 전송 여부는 작업마다 정합니다: "Ask GPT" 인용은 입력창에 넣고 커서를 끝에 두기만 하고(전송 안 함), "GPT 요약"만 자동 전송합니다.
+- **Upload finished**: the send button stays **enabled** during an upload, so completion is judged by the progress bar disappearing.
+- **Drafts**: ChatGPT restores unsent drafts across pages (project pages included). Before an automatic send, a composer with text in it is left alone and Zotero is notified, so a draft of yours is never sent merged with the prompt.
+- **Finding the project**: a project given by name is found in the sidebar rows. A collapsed sidebar is opened briefly and closed again. The URL found is remembered in the Zotero preference `extensions.askgpt.projectUrls`, so the sidebar is not needed again. If it still cannot be found, set the project URL directly (see the README).
+- **Locale**: some checks (send, stop, upload failure) look at Korean or English text. For another UI language, add its wording in `chatgpt-dom.js`.
+- Sending is decided per job: "Ask GPT" only inserts the quote and leaves the caret after it; only "GPT summary" sends by itself.
 
-## 깨졌을 때 고치는 순서
+## Fixing it
 
-1. chatgpt.com에서 해당 요소를 우클릭 → 검사(Inspect).
-2. `id`, `data-*`, `aria-label`, `type`처럼 오래 유지될 속성을 고릅니다. 자동 생성된 class(무작위 문자열)나 `_r_10_` 같은 자동 id는 피합니다.
-3. DevTools 콘솔에서 `document.querySelector('<새 선택자>')`로 원하는 요소 하나만 잡히는지 확인합니다.
-4. `chatgpt-dom.js`의 해당 목록 맨 앞에 추가합니다.
-5. `chrome://extensions`에서 확장 새로고침 → chatgpt.com 탭 새로고침.
-6. 이 문서의 표와 날짜를 갱신합니다.
+1. On chatgpt.com, right-click the element → Inspect.
+2. Pick attributes that tend to last: `id`, `data-*`, `aria-label`, `type`. Avoid generated class names and generated ids such as `_r_10_`.
+3. In the DevTools console, check that `document.querySelector('<new selector>')` matches exactly the element you want.
+4. Put it first in the matching list in `chatgpt-dom.js`.
+5. Reload the extension in `chrome://extensions` and reload the chatgpt.com tab; for the Zotero panel, release a new plugin version.
+6. Update the table and dates in this file.
 
-## 확인 기록
+## Verification log
 
-- 2026-12-11: Claude in Chrome으로 사용자 Chrome에서 확인.
-  - 입력창 paste: 홈 화면에서 시험하고 실행 취소로 원래 초안을 복구했습니다.
-  - 첨부: 임시 채팅에서 시험용 PDF(작은 파일, 2.4MB 정상 PDF, 4MB 손상 PDF)를 붙여 확인했습니다. 진행 표시줄은 약 1초 뒤 사라졌고, 손상 PDF는 "업로드 실패"가 떴습니다. 시험 파일은 모두 제거했고 **아무것도 전송하지 않았습니다.**
-  - 프로젝트: `papers` 프로젝트 페이지에 입력창·파일 입력이 있는 것을 확인했습니다.
-  - 미확인: 전송 버튼 클릭 후 동작, 답변 생성 중 표시(중지 버튼).
-  - 인용 붙여넣기: 끝에 빈 줄 두 개를 붙이면 인용 아래 빈 줄 다음에 커서가 놓이고, 두 번 넣으면 이어 붙는 것을 임시 채팅에서 확인(시험 문구는 지움).
-- 2026-12-14: Claude 앱 내장 브라우저(로그인 안 됨)에서 창 폭 600px로 확인.
-  - 접힌 사이드바: "Open sidebar"로 열리고, 다 열린 뒤 "Close sidebar"(배경)를 누르면 닫힙니다. 열리는 중에 누르면 닫히지 않았습니다.
-  - `findProjectUrl`: 프로젝트 행이 없으면 `null`을 돌려주고 사이드바를 닫음, 가짜 프로젝트 행을 넣으면 주소를 찾고 닫음을 확인했습니다. 로그인 상태의 실제 프로젝트 목록과 한국어 라벨은 미확인입니다.
+- 2026-12-11: checked with Claude in Chrome in the maintainer's Chrome.
+  - Composer paste: tried on the home page, then undone to restore the existing draft.
+  - Attachments: test PDFs (a small one, a valid 2.4 MB one, a corrupt 4 MB one) attached in a temporary chat. The progress bar disappeared after about a second; the corrupt PDF showed "업로드 실패" (upload failed). All test files were removed and **nothing was sent**.
+  - Project: the `papers` project page has a composer and a file input.
+  - Quote insertion: two trailing newlines leave the caret on a new line after a blank line, and a second quote is appended (temporary chat; test text removed).
+  - Unverified: what happens after clicking send; the in-progress indicator (stop button).
+- 2026-12-14: checked in the Claude app's built-in browser (logged out) at 600 px width.
+  - Collapsed sidebar: "Open sidebar" opens it; "Close sidebar" (the backdrop) closes it once it has fully opened. Clicking while it was still sliding in did not close it.
+  - `findProjectUrl`: returns `null` and closes the sidebar when no project row exists; with a fake project row it returns the URL and closes the sidebar. The real project list when logged in and the Korean labels are unverified.

@@ -10,8 +10,8 @@ var PANEL_OPEN_PREF = 'extensions.askgpt.panelOpen';
 
 var PANEL_CHAT_PATH = /^\/(?:g\/[^/]+\/)?c\/[0-9a-z-]{8,}/i;
 
-var PROJECT_NOT_FOUND = (project) => `ChatGPT에서 프로젝트 "${project}"를 찾지 못했습니다. `
-  + '패널을 넓히거나 ChatGPT 사이드바를 연 상태에서 다시 시도해 주세요 (한 번 찾으면 기억합니다).';
+var PROJECT_NOT_FOUND = (project) => `Could not find the ChatGPT project "${project}". `
+  + 'Widen the panel or open the ChatGPT sidebar and try again (it is remembered once found).';
 
 var Panel = {
   _chromeHandle: null,
@@ -112,7 +112,7 @@ var Panel = {
     try {
       actor = browser.browsingContext.currentWindowGlobal.getActor(PANEL_ACTOR);
     } catch {
-      throw new Error('ChatGPT 패널이 chatgpt.com 페이지에 있지 않습니다 (로그인 확인)');
+      throw new Error('The ChatGPT panel is not on a chatgpt.com page (check that you are logged in)');
     }
     return actor.sendQuery('eval', { expr, args });
   },
