@@ -83,6 +83,7 @@ A project given by name is looked up once in the ChatGPT sidebar (a collapsed si
 
 ## Status
 
+- 2026-12-14: Fixed Ask GPT opening a new chat although the paper had a linked chat: ChatGPT writes a project chat's path in more than one form (`g-p-<hex>` or `g-p-<hex>-<name>`), which looked like a deleted chat. Chats are now compared by their `/c/<id>` (v0.6.4).
 - 2026-12-14: Separate Korean and English summary prompts, editable in the settings pane; the Korean one keeps technical terms in English (v0.6.3). Not yet tried in Zotero.
 - 2026-12-14: "Ask GPT" pane in Zotero Settings (summary language, default Korean; ChatGPT project) and a language choice in the summary right-click menu (v0.6.2). The pane was not opened in Zotero before release.
 - 2026-12-14: Repository and UI switched to English; panel button is a speech bubble; summary language is a setting (v0.6.1).

@@ -34,6 +34,9 @@
     }
   }
 
+  // Compare chats by their /c/<id>: the project part of the path has more than one form.
+  const chatId = (path) => (/\/c\/([0-9a-z-]{8,})/i.exec(path || '') || [])[1] || path;
+
   // job.chatUrl: the paper's linked chat. Without one (or with newChat) a new chat is opened in the project.
   // Internal fields: _arrived (already on the right page), _fresh (new chat), _expect (chat path we loaded).
   async function handle(job) {
@@ -42,7 +45,7 @@
     try {
       if (job._expect) {
         await sleep(1200); // ChatGPT may still redirect client-side (e.g. a deleted chat)
-        if (location.pathname !== job._expect) {
+        if (chatId(location.pathname) !== chatId(job._expect)) {
           report(job, true, '', { stale: true });
           job = { ...job, chatUrl: null, _expect: null, _arrived: false };
         }
@@ -59,7 +62,7 @@
           return;
         }
         const want = new URL(job.chatUrl).pathname;
-        if (location.pathname !== want) {
+        if (chatId(location.pathname) !== chatId(want)) {
           await navigate({ ...job, _arrived: true, _expect: want }, job.chatUrl);
           return;
         }

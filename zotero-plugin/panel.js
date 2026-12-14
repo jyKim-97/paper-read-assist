@@ -13,6 +13,10 @@ var PANEL_CHAT_PATH = /^\/(?:g\/[^/]+\/)?c\/[0-9a-z-]{8,}/i;
 var PROJECT_NOT_FOUND = (project) => `Could not find the ChatGPT project "${project}". `
   + 'Widen the panel or open the ChatGPT sidebar and try again (it is remembered once found).';
 
+// Compare chats by their /c/<id>: ChatGPT writes the project part of the path in more than one form
+// (g-p-<hex> or g-p-<hex>-<name>), so whole paths of the same chat can differ.
+var PANEL_CHAT_ID = (path) => (/\/c\/([0-9a-z-]{8,})/i.exec(path || '') || [])[1] || path;
+
 var Panel = {
   _chromeHandle: null,
   _runToken: 0,
@@ -152,9 +156,9 @@ var Panel = {
     let fresh = !!job.newChat || !job.chatUrl;
     if (!fresh) {
       const want = Services.io.newURI(job.chatUrl).filePath;
-      if (this._path(browser) !== want) {
+      if (PANEL_CHAT_ID(this._path(browser)) !== PANEL_CHAT_ID(want)) {
         await this._loadAndSettle(browser, job.chatUrl);
-        if (this._path(browser) !== want) {
+        if (PANEL_CHAT_ID(this._path(browser)) !== PANEL_CHAT_ID(want)) {
           Zotero.debug(`[askgpt] panel: linked chat ${want} redirected to ${this._path(browser)}; unlinking`);
           if (this.onChatStale) this.onChatStale(job.paperKey);
           fresh = true;
