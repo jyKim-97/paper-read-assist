@@ -82,28 +82,44 @@ function onChatCreated(paperKey, url) {
   notify('Linked this paper to the new ChatGPT chat.');
 }
 
-// The language ChatGPT answers the summary in; set in Zotero Settings → Ask GPT or the summary menu.
+// Summary prompts, one per language, editable in Zotero Settings → Ask GPT. {title} is the paper title.
+// The language is chosen there or in the summary button's right-click menu.
 const LANGUAGE_PREF = 'extensions.askgpt.summaryLanguage';
 const LANGUAGES = [['Korean', '한국어 (Korean)'], ['English', 'English']];
 const DEFAULT_LANGUAGE = 'Korean';
+const PROMPT_PREFS = { Korean: 'extensions.askgpt.prompt.korean', English: 'extensions.askgpt.prompt.english' };
+const DEFAULT_PROMPTS = {
+  Korean: '첨부한 논문 「{title}」을 한국어로 요약해 주세요. 전문 용어는 번역하지 말고 영어 그대로 써 주세요.\n'
+    + '1) 연구 질문과 동기 2) 방법 3) 핵심 결과 4) 한계와 열린 질문 순서로 정리하고, '
+    + '각 항목마다 근거가 되는 섹션·그림·표 번호와 페이지를 표시해 주세요.',
+  English: 'Summarize the attached paper "{title}".\n'
+    + 'Cover 1) research question and motivation, 2) method, 3) key results, 4) limitations and open questions. '
+    + 'For each point, cite the section, figure or table number and the page it comes from.',
+};
 
 function summaryLanguage() {
   const pref = Zotero.Prefs.get(LANGUAGE_PREF, true);
-  return typeof pref === 'string' && pref.trim() ? pref.trim() : DEFAULT_LANGUAGE;
+  return PROMPT_PREFS[pref] ? pref : DEFAULT_LANGUAGE;
 }
 
-// The settings pane shows prefs as they are stored, so give unset ones their defaults.
+function summaryPrompt(title) {
+  const language = summaryLanguage();
+  const pref = Zotero.Prefs.get(PROMPT_PREFS[language], true);
+  const template = typeof pref === 'string' && pref.trim() ? pref : DEFAULT_PROMPTS[language];
+  return template.replaceAll('{title}', title);
+}
+
+// The settings pane shows prefs as they are stored, so unset ones get their defaults. Its "Reset"
+// buttons clear a prompt pref, and the observer below puts the default back.
 function setDefaultPrefs() {
-  if (typeof Zotero.Prefs.get(LANGUAGE_PREF, true) !== 'string') Zotero.Prefs.set(LANGUAGE_PREF, DEFAULT_LANGUAGE, true);
-  if (typeof Zotero.Prefs.get(PROJECT_PREF, true) !== 'string') Zotero.Prefs.set(PROJECT_PREF, DEFAULT_PROJECT, true);
+  const defaults = { [LANGUAGE_PREF]: DEFAULT_LANGUAGE, [PROJECT_PREF]: DEFAULT_PROJECT };
+  for (const [language, pref] of Object.entries(PROMPT_PREFS)) defaults[pref] = DEFAULT_PROMPTS[language];
+  for (const [pref, value] of Object.entries(defaults)) {
+    if (typeof Zotero.Prefs.get(pref, true) !== 'string') Zotero.Prefs.set(pref, value, true);
+  }
 }
 
-const PROMPTS = {
-  summarize: (title) =>
-    `Summarize the attached paper "${title}" in ${summaryLanguage()}.\n` +
-    'Cover 1) research question and motivation, 2) method, 3) key results, 4) limitations and open questions. ' +
-    'For each point, cite the section, figure or table number and the page it comes from.',
-};
+let prefObservers = [];
 
 let Timer;
 let queue = [];
@@ -256,7 +272,7 @@ async function summarize(reader, force) {
       return;
     }
     const file = await readAttachment(item);
-    const job = { type: 'summarize', send: true, newChat: true, ...projectFields(), paperKey, prompt: PROMPTS.summarize(title), file };
+    const job = { type: 'summarize', send: true, newChat: true, ...projectFields(), paperKey, prompt: summaryPrompt(title), file };
     if (Panel.isOpen()) notify('Attaching the paper and asking for a summary in the ChatGPT panel.');
     const where = await deliver(job);
     if (where === 'chrome') notify('Sent the paper and summary request to ChatGPT in Chrome.');
@@ -406,6 +422,7 @@ async function startup({ rootURI }) {
   Panel.onProjectResolved = rememberProjectUrl;
   await Zotero.initializationPromise;
   setDefaultPrefs();
+  prefObservers = Object.values(PROMPT_PREFS).map((pref) => Zotero.Prefs.registerObserver(pref, setDefaultPrefs, true));
   Zotero.Reader.registerEventListener('renderTextSelectionPopup', onSelectionPopup, PLUGIN_ID);
   Zotero.Reader.registerEventListener('renderToolbar', onToolbar, PLUGIN_ID);
   await loadChatLinks();
@@ -420,6 +437,8 @@ async function startup({ rootURI }) {
 }
 
 function shutdown() {
+  for (const symbol of prefObservers) Zotero.Prefs.unregisterObserver(symbol);
+  prefObservers = [];
   delete Zotero.Server.Endpoints[`${ROUTE}/poll`];
   delete Zotero.Server.Endpoints[`${ROUTE}/status`];
   Zotero.Reader.unregisterEventListener('renderTextSelectionPopup', onSelectionPopup);

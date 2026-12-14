@@ -16,4 +16,20 @@
 		</hbox>
 		<label class="form-text">Project name as shown in the ChatGPT sidebar, or its URL. Leave empty for plain new chats.</label>
 	</groupbox>
+	<groupbox>
+		<label><html:h2>Summary prompts</html:h2></label>
+		<label class="form-text">Sent with the attached paper. {title} is replaced by the paper title.</label>
+		<hbox align="center">
+			<label value="한국어 (Korean)" control="askgpt-prompt-korean"/>
+			<spacer flex="1"/>
+			<button label="Reset" oncommand="Zotero.Prefs.clear('extensions.askgpt.prompt.korean', true)"/>
+		</hbox>
+		<html:textarea id="askgpt-prompt-korean" preference="extensions.askgpt.prompt.korean" rows="5"/>
+		<hbox align="center">
+			<label value="English" control="askgpt-prompt-english"/>
+			<spacer flex="1"/>
+			<button label="Reset" oncommand="Zotero.Prefs.clear('extensions.askgpt.prompt.english', true)"/>
+		</hbox>
+		<html:textarea id="askgpt-prompt-english" preference="extensions.askgpt.prompt.english" rows="5"/>
+	</groupbox>
 </vbox>

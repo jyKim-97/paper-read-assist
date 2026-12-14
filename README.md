@@ -49,7 +49,7 @@ What lands in the composer:
 (type your question here)
 ```
 
-"GPT summary" waits until ChatGPT has finished answering before it sends, and does not send if the composer already holds a draft of yours. Failures show up as Zotero notifications. The prompt text is `PROMPTS` in `zotero-plugin/bootstrap.js`.
+"GPT summary" waits until ChatGPT has finished answering before it sends, and does not send if the composer already holds a draft of yours. Failures show up as Zotero notifications. The prompt can be edited in the settings (below).
 
 ### Settings
 
@@ -57,10 +57,12 @@ Zotero → Settings → **Ask GPT**:
 
 | Setting | Default | Meaning |
 |---|---|---|
-| Summary language | 한국어 (Korean) | Language of the summary: Korean or English. Also in the summary button's right-click menu |
+| Summary language | 한국어 (Korean) | Which summary prompt is used: Korean or English. Also in the summary button's right-click menu |
 | ChatGPT project | `papers` | Project for paper chats: its sidebar name (case-insensitive), its URL (`https://chatgpt.com/g/g-p-…/project`), or empty for plain new chats |
 
-They are stored as `extensions.askgpt.summaryLanguage` and `extensions.askgpt.project` (any language name works in the first, through Settings → Advanced → Config Editor).
+| Summary prompts | see below | One prompt per language, sent with the attached paper. `{title}` becomes the paper title. "Reset" restores the default |
+
+Default prompts: the Korean one asks for a Korean summary that keeps technical terms in English; both ask for 1) research question and motivation, 2) method, 3) key results, 4) limitations and open questions, each with the section, figure or table and page it comes from.
 
 A project given by name is looked up once in the ChatGPT sidebar (a collapsed sidebar is opened briefly) and its URL is remembered in `extensions.askgpt.projectUrls`. Clear that value if you delete the project and recreate one with the same name.
 
@@ -81,6 +83,7 @@ A project given by name is looked up once in the ChatGPT sidebar (a collapsed si
 
 ## Status
 
+- 2026-12-14: Separate Korean and English summary prompts, editable in the settings pane; the Korean one keeps technical terms in English (v0.6.3). Not yet tried in Zotero.
 - 2026-12-14: "Ask GPT" pane in Zotero Settings (summary language, default Korean; ChatGPT project) and a language choice in the summary right-click menu (v0.6.2). The pane was not opened in Zotero before release.
 - 2026-12-14: Repository and UI switched to English; panel button is a speech bubble; summary language is a setting (v0.6.1).
 - 2026-12-14: Public repository and `make release` (from v0.6.0 Zotero updates through "Check for Updates"). Ask GPT attaches the paper when it opens a new chat; attaching was checked only in a mock environment.
