@@ -1,0 +1,105 @@
+(() => {
+  const D = globalThis.ASKGPT_DOM;
+  const DRIVER = globalThis.ASKGPT_DRIVER;
+  // A job that needs another page survives the reload in storage.local; the token in
+  // sessionStorage ensures only the tab that navigated picks it up.
+  const TOKEN_KEY = 'askgpt.pendingToken';
+  const CHAT_PATH = /^\/(?:g\/[^/]+\/)?c\/[0-9a-z-]{8,}/i;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const hooks = { focus: () => chrome.runtime.sendMessage({ type: 'focus' }) };
+  let busy = false;
+  let runToken = 0;
+
+  function report(job, ok, message, extra = {}) {
+    const body = { id: job.id, ok, message, paperKey: job.paperKey, ...extra };
+    chrome.runtime.sendMessage({ type: 'status', body }).catch(() => {});
+  }
+
+  async function navigate(job, url) {
+    const token = `askgpt.job.${Date.now()}.${Math.random().toString(36).slice(2)}`;
+    await chrome.storage.local.set({ [token]: job });
+    sessionStorage.setItem(TOKEN_KEY, token);
+    location.href = url;
+  }
+
+  // A new chat gets its /c/<id> URL when its first message is sent, which for a quote may be minutes later.
+  async function watchForChat(job, token) {
+    const t0 = Date.now();
+    while (token === runToken && Date.now() - t0 < 30 * 60 * 1000) {
+      if (CHAT_PATH.test(location.pathname)) {
+        report(job, true, '', { chatUrl: location.origin + location.pathname });
+        return;
+      }
+      await sleep(1000);
+    }
+  }
+
+  // job.chatUrl: the paper's linked chat. Without one (or with newChat) a new chat is opened in the project.
+  // Internal fields: _arrived (already on the right page), _fresh (new chat), _expect (chat path we loaded).
+  async function handle(job) {
+    busy = true;
+    const token = ++runToken;
+    try {
+      if (job._expect) {
+        await sleep(1200); // ChatGPT may still redirect client-side (e.g. a deleted chat)
+        if (location.pathname !== job._expect) {
+          report(job, true, '', { stale: true });
+          job = { ...job, chatUrl: null, _expect: null, _arrived: false };
+        }
+      }
+      if (!job._arrived) {
+        if (job.newChat || !job.chatUrl) {
+          let target = job.projectUrl || (job.project ? null : D.homeUrl);
+          if (!target) {
+            target = await D.findProjectUrl(job.project);
+            if (!target) throw new Error(`ChatGPT에서 프로젝트 "${job.project}"를 찾지 못했습니다. 사이드바를 연 상태에서 다시 시도해 주세요.`);
+            if (!/^https:\/\//.test(job.project)) report(job, true, '', { projectName: job.project, projectUrl: target });
+          }
+          await navigate({ ...job, newChat: false, _arrived: true, _fresh: true }, target);
+          return;
+        }
+        const want = new URL(job.chatUrl).pathname;
+        if (location.pathname !== want) {
+          await navigate({ ...job, _arrived: true, _expect: want }, job.chatUrl);
+          return;
+        }
+      }
+      // The paper is attached only when a new chat was opened for it.
+      if (job.prompt) await DRIVER.run(job._fresh ? job : { ...job, file: null }, hooks);
+      report(job, true);
+      if (job._fresh && job.paperKey) watchForChat(job, token);
+    } catch (e) {
+      report(job, false, e.message);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function resumePending() {
+    const token = sessionStorage.getItem(TOKEN_KEY);
+    if (!token) return;
+    sessionStorage.removeItem(TOKEN_KEY);
+    const { [token]: job } = await chrome.storage.local.get(token);
+    await chrome.storage.local.remove(token);
+    if (job) await handle(job);
+  }
+
+  async function pollLoop() {
+    for (;;) {
+      if (busy || document.visibilityState !== 'visible') {
+        await sleep(1000);
+        continue;
+      }
+      let res;
+      try {
+        res = await chrome.runtime.sendMessage({ type: 'poll' });
+      } catch {
+        return; // extension was reloaded; this content script is orphaned
+      }
+      if (res && res.error) await sleep(3000); // Zotero not running
+      else if (res && res.data) await handle(res.data);
+    }
+  }
+
+  resumePending().finally(pollLoop);
+})();

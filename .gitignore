@@ -1,0 +1,6 @@
+build/
+dist/
+.claude/
+.DS_Store
+# Local screenshots and sketches
+*.png
