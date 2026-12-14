@@ -82,12 +82,20 @@ function onChatCreated(paperKey, url) {
   notify('Linked this paper to the new ChatGPT chat.');
 }
 
-// The language ChatGPT answers the summary in, e.g. "Korean".
+// The language ChatGPT answers the summary in; set in Zotero Settings → Ask GPT or the summary menu.
 const LANGUAGE_PREF = 'extensions.askgpt.summaryLanguage';
+const LANGUAGES = [['Korean', '한국어 (Korean)'], ['English', 'English']];
+const DEFAULT_LANGUAGE = 'Korean';
 
 function summaryLanguage() {
   const pref = Zotero.Prefs.get(LANGUAGE_PREF, true);
-  return typeof pref === 'string' && pref.trim() ? pref.trim() : 'English';
+  return typeof pref === 'string' && pref.trim() ? pref.trim() : DEFAULT_LANGUAGE;
+}
+
+// The settings pane shows prefs as they are stored, so give unset ones their defaults.
+function setDefaultPrefs() {
+  if (typeof Zotero.Prefs.get(LANGUAGE_PREF, true) !== 'string') Zotero.Prefs.set(LANGUAGE_PREF, DEFAULT_LANGUAGE, true);
+  if (typeof Zotero.Prefs.get(PROJECT_PREF, true) !== 'string') Zotero.Prefs.set(PROJECT_PREF, DEFAULT_PROJECT, true);
 }
 
 const PROMPTS = {
@@ -308,6 +316,16 @@ function showLinkMenu(reader, event) {
     setChatLink(paperKey, null);
     notify('Unlinked this paper from its ChatGPT chat.');
   }, linked);
+  popup.append(doc.createXULElement('menuseparator'));
+  const current = summaryLanguage();
+  for (const [value, label] of LANGUAGES) {
+    const mi = doc.createXULElement('menuitem');
+    mi.setAttribute('type', 'radio');
+    mi.setAttribute('label', `Summary language: ${label}`);
+    if (value === current) mi.setAttribute('checked', 'true');
+    mi.addEventListener('command', () => Zotero.Prefs.set(LANGUAGE_PREF, value, true));
+    popup.append(mi);
+  }
   (doc.querySelector('popupset') || doc.documentElement).append(popup);
   popup.openPopupAtScreen(event.screenX, event.screenY, true);
 }
@@ -387,6 +405,7 @@ async function startup({ rootURI }) {
   Panel.onChatStale = (paperKey) => setChatLink(paperKey, null);
   Panel.onProjectResolved = rememberProjectUrl;
   await Zotero.initializationPromise;
+  setDefaultPrefs();
   Zotero.Reader.registerEventListener('renderTextSelectionPopup', onSelectionPopup, PLUGIN_ID);
   Zotero.Reader.registerEventListener('renderToolbar', onToolbar, PLUGIN_ID);
   await loadChatLinks();
@@ -395,6 +414,9 @@ async function startup({ rootURI }) {
   Zotero.Server.Endpoints[`${ROUTE}/poll`] = PollEndpoint;
   Zotero.Server.Endpoints[`${ROUTE}/status`] = StatusEndpoint;
   addToolbarToOpenReaders();
+  // Shown in Zotero → Settings; Zotero removes it when the plugin shuts down.
+  Zotero.PreferencePanes.register({ pluginID: PLUGIN_ID, src: rootURI + 'prefs.xhtml', label: 'Ask GPT' })
+    .catch((e) => Zotero.logError(e));
 }
 
 function shutdown() {

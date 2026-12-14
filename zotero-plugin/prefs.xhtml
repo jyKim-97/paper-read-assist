@@ -1,0 +1,19 @@
+<vbox id="askgpt-prefpane">
+	<groupbox>
+		<label><html:h2>Ask GPT</html:h2></label>
+		<hbox align="center">
+			<label value="Summary language:" control="askgpt-summary-language"/>
+			<menulist id="askgpt-summary-language" preference="extensions.askgpt.summaryLanguage" native="true">
+				<menupopup>
+					<menuitem label="한국어 (Korean)" value="Korean"/>
+					<menuitem label="English" value="English"/>
+				</menupopup>
+			</menulist>
+		</hbox>
+		<hbox align="center">
+			<label value="ChatGPT project:" control="askgpt-project"/>
+			<html:input id="askgpt-project" type="text" preference="extensions.askgpt.project" size="30"/>
+		</hbox>
+		<label class="form-text">Project name as shown in the ChatGPT sidebar, or its URL. Leave empty for plain new chats.</label>
+	</groupbox>
+</vbox>

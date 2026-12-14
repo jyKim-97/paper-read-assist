@@ -37,7 +37,7 @@ Panel closed:  Zotero reader ──(queue)──▶ Zotero local server 127.0.0.
 - **Zotero panel**: the speech-bubble button in the reader toolbar shows or hides the panel. Log in to ChatGPT inside the panel once (it does not share Chrome's login). Drag the divider to resize; the width and open state are remembered. While the panel is open, every job goes to it.
 - **Chrome**: while the panel is closed, jobs go to Chrome. Keep the Zotero and Chrome windows side by side; the chatgpt.com tab must be **visible** to pick up jobs.
 
-- **GPT summary** (document button in the reader toolbar): opens the ChatGPT chat linked to this paper. Without one, or with **Shift+click**, it opens a new chat in the `papers` project, attaches the paper and asks for a summary. **Right-click** for "Open linked chat / Summarize again / Unlink chat"; hover to see whether a chat is linked.
+- **GPT summary** (document button in the reader toolbar): opens the ChatGPT chat linked to this paper. Without one, or with **Shift+click**, it opens a new chat in the `papers` project, attaches the paper and asks for a summary. **Right-click** for "Open linked chat / Summarize again / Unlink chat" and the summary language; hover to see whether a chat is linked.
 - **Ask GPT** (select text → popup button): quotes the selection in the ChatGPT composer **without sending it**. Focus moves to ChatGPT with the caret below the quote, so type your question and press Enter yourself. Pressing it again appends another quote. It goes to the chat linked to this paper; without one it opens a new chat in the `papers` project and **attaches the paper first**.
 - For general questions, just type in ChatGPT.
 
@@ -53,12 +53,14 @@ What lands in the composer:
 
 ### Settings
 
-Set these in Zotero → Settings → Advanced → Config Editor (add as a string):
+Zotero → Settings → **Ask GPT**:
 
-| Preference | Default | Meaning |
+| Setting | Default | Meaning |
 |---|---|---|
-| `extensions.askgpt.project` | `papers` | ChatGPT project for paper chats: its sidebar name (case-insensitive), its URL (`https://chatgpt.com/g/g-p-…/project`), or empty for plain new chats |
-| `extensions.askgpt.summaryLanguage` | `English` | Language of the summary, e.g. `Korean` |
+| Summary language | 한국어 (Korean) | Language of the summary: Korean or English. Also in the summary button's right-click menu |
+| ChatGPT project | `papers` | Project for paper chats: its sidebar name (case-insensitive), its URL (`https://chatgpt.com/g/g-p-…/project`), or empty for plain new chats |
+
+They are stored as `extensions.askgpt.summaryLanguage` and `extensions.askgpt.project` (any language name works in the first, through Settings → Advanced → Config Editor).
 
 A project given by name is looked up once in the ChatGPT sidebar (a collapsed sidebar is opened briefly) and its URL is remembered in `extensions.askgpt.projectUrls`. Clear that value if you delete the project and recreate one with the same name.
 
@@ -79,6 +81,7 @@ A project given by name is looked up once in the ChatGPT sidebar (a collapsed si
 
 ## Status
 
+- 2026-12-14: "Ask GPT" pane in Zotero Settings (summary language, default Korean; ChatGPT project) and a language choice in the summary right-click menu (v0.6.2). The pane was not opened in Zotero before release.
 - 2026-12-14: Repository and UI switched to English; panel button is a speech bubble; summary language is a setting (v0.6.1).
 - 2026-12-14: Public repository and `make release` (from v0.6.0 Zotero updates through "Check for Updates"). Ask GPT attaches the paper when it opens a new chat; attaching was checked only in a mock environment.
 - 2026-12-14: Fixed "project not found" when a narrow panel collapses the ChatGPT sidebar (v0.5.3): the sidebar is opened briefly and the project URL is remembered. Fixed toolbar buttons stacking on two lines (v0.5.2). Sidebar handling was checked only on a logged-out page.
