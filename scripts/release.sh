@@ -42,6 +42,7 @@ cat > updates.json <<JSON
   }
 }
 JSON
-git commit -qam "updates.json → ${TAG}" 2>/dev/null || { git add updates.json && git commit -qm "updates.json → ${TAG}"; }
+git add updates.json
+git commit -qm "updates.json → ${TAG}"
 git push -q origin HEAD
 echo "Released ${TAG}"
