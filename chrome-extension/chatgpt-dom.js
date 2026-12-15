@@ -53,6 +53,23 @@ globalThis.ASKGPT_DOM = (() => {
     composerText: (el) => (el.value !== undefined ? el.value : el.innerText).trim(),
     sendButton: () => first(SEL.sendButton),
     isGenerating: () => !!first(SEL.stopButton),
+    // For the Zotero panel's idle reload: is anything typed or being written, and how long since the
+    // user last touched the page. Activity is counted from the first call (listeners are added then).
+    idleState() {
+      if (!globalThis.ASKGPT_LAST_ACTIVITY) {
+        globalThis.ASKGPT_LAST_ACTIVITY = Date.now();
+        const touch = () => { globalThis.ASKGPT_LAST_ACTIVITY = Date.now(); };
+        for (const type of ['keydown', 'pointerdown', 'wheel', 'scroll', 'input']) {
+          document.addEventListener(type, touch, { capture: true, passive: true });
+        }
+      }
+      const composer = this.composer();
+      return {
+        typed: !!composer && !!this.composerText(composer),
+        generating: this.isGenerating() || this.isUploading(),
+        idleMs: Date.now() - globalThis.ASKGPT_LAST_ACTIVITY,
+      };
+    },
     fileInput: () => first(SEL.fileInput),
     form: () => first(SEL.form),
     isUploading: () => !!first(SEL.uploadProgress),

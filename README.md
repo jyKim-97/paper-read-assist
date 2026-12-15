@@ -59,12 +59,22 @@ Zotero → Settings → **Ask GPT**:
 |---|---|---|
 | Summary language | 한국어 (Korean) | Which summary prompt is used: Korean or English. Also in the summary button's right-click menu |
 | ChatGPT project | `papers` | Project for paper chats: its sidebar name (case-insensitive), its URL (`https://chatgpt.com/g/g-p-…/project`), or empty for plain new chats |
+| Reload the ChatGPT panel after (minutes) | 30 | See *Panel reload* below. 0 turns it off |
 
 | Summary prompts | see below | One prompt per language, sent with the attached paper. `{title}` becomes the paper title. "Reset" restores the default |
 
 Default prompts: the Korean one asks for a Korean summary that keeps technical terms in English; both ask for 1) research question and motivation, 2) method, 3) key results, 4) limitations and open questions, each with the section, figure or table and page it comes from.
 
 A project given by name is looked up once in the ChatGPT sidebar (a collapsed sidebar is opened briefly) and its URL is remembered in `extensions.askgpt.projectUrls`. Clear that value if you delete the project and recreate one with the same name.
+
+### Panel reload
+
+A ChatGPT page left open in the Zotero panel for hours makes typing freeze for a second or two every few seconds (letters appear all at once afterwards). A profile showed the page's process busy with Gecko's cycle collector, the memory cleanup of the engine Zotero runs on; Chrome is not affected, and reloading the page clears it. So the panel reloads a page older than the setting:
+
+- when Ask GPT or the summary runs (before the quote is inserted), and
+- while idle: nothing typed in the composer, no answer being written, no key, click or scroll in the page for two minutes.
+
+The ↻ button above the panel reloads it at any time.
 
 ### Paper ↔ chat links
 
@@ -85,6 +95,7 @@ A project given by name is looked up once in the ChatGPT sidebar (a collapsed si
 
 ## Status
 
+- 2026-12-15: Typing in the Zotero panel froze every few seconds after the page had been open for hours (Gecko cycle collection in the page's process; Chrome is fine). Added the panel reload (automatic and ↻ button) and its setting.
 - 2026-12-15: Fixed new chats being linked by a temporary id: right after the first message ChatGPT shows `/c/local-chatgpt:<uuid>` for about half a second before the real id, and that path was saved; the next Ask GPT could not open it, dropped the link and started another chat. Only real chat ids are linked now, links are never dropped automatically, renaming stops if the page moves to another chat (it had renamed an unrelated chat), and chats are named `<author> <year> · <short title>`.
 - 2026-12-14: New paper chats are renamed to the paper's title; "Link the chat open in ChatGPT to this paper" menu item; linked chats are loaded through their `g-p-<hex>` URL and retried once, because the `-<name>` form once landed on the project page (v0.6.5). Renaming was checked in Chrome on a wide window; in the narrow Zotero panel it is unverified.
 - 2026-12-14: Fixed Ask GPT opening a new chat although the paper had a linked chat: ChatGPT writes a project chat's path in more than one form (`g-p-<hex>` or `g-p-<hex>-<name>`), which looked like a deleted chat. Chats are now compared by their `/c/<id>` (v0.6.4).
