@@ -3,9 +3,9 @@
     "ask-gpt@paper-read-assist": {
       "updates": [
         {
-          "version": "0.6.6",
-          "update_link": "https://github.com/jyKim-97/paper-read-assist/releases/download/v0.6.6/ask-gpt.xpi",
-          "update_hash": "sha256:2e1029159f4eb3d0891cb4d544111acc9020be944c7f2a60da9b88aafbd4b5b7",
+          "version": "0.6.7",
+          "update_link": "https://github.com/jyKim-97/paper-read-assist/releases/download/v0.6.7/ask-gpt.xpi",
+          "update_hash": "sha256:ce9a13ad4fbb5c740b57b8895e8e34eaa6452b83ce7336bece09bbba035adf80",
           "applications": { "zotero": { "strict_min_version": "6.999" } }
         }
       ]
