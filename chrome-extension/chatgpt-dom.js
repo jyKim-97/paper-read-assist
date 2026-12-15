@@ -5,6 +5,8 @@ globalThis.ASKGPT_DOM = (() => {
   const STOP_LABEL = ':not([aria-label*="중지"]):not([aria-label*="Stop"])';
   const SEL = {
     composer: ['div.ProseMirror[contenteditable="true"]', '#prompt-textarea', 'form textarea'],
+    // Any ProseMirror editor: the composer, and the box for editing a sent message.
+    editor: 'div.ProseMirror[contenteditable="true"]',
     form: [FORM, 'form'],
     sendButton: [`${FORM} button[type="submit"]${STOP_LABEL}`, 'button[data-testid="send-button"]'],
     stopButton: [
@@ -53,22 +55,22 @@ globalThis.ASKGPT_DOM = (() => {
     composerText: (el) => (el.value !== undefined ? el.value : el.innerText).trim(),
     sendButton: () => first(SEL.sendButton),
     isGenerating: () => !!first(SEL.stopButton),
-    // For the Zotero panel's idle reload: is anything typed or being written, and how long since the
-    // user last touched the page. Activity is counted from the first call (listeners are added then).
-    idleState() {
-      if (!globalThis.ASKGPT_LAST_ACTIVITY) {
-        globalThis.ASKGPT_LAST_ACTIVITY = Date.now();
-        const touch = () => { globalThis.ASKGPT_LAST_ACTIVITY = Date.now(); };
-        for (const type of ['keydown', 'pointerdown', 'wheel', 'scroll', 'input']) {
-          document.addEventListener(type, touch, { capture: true, passive: true });
-        }
-      }
-      const composer = this.composer();
-      return {
-        typed: !!composer && !!this.composerText(composer),
-        generating: this.isGenerating() || this.isUploading(),
-        idleMs: Date.now() - globalThis.ASKGPT_LAST_ACTIVITY,
+    // Zotero panel only. Each IME composition event (two per Hangul syllable) that bubbles up to
+    // ChatGPT's React root makes React re-render the whole thread synchronously, markdown and KaTeX
+    // included; under Gecko that freezes typing for 0.2-3 s (measured, see docs/chatgpt-dom.md).
+    // ProseMirror handles composition on the editor element itself, so stopping the events there,
+    // after ProseMirror's own listeners, keeps IME input intact and spares the re-render.
+    isolateComposition() {
+      if (globalThis.ASKGPT_COMPOSITION_ISOLATED) return;
+      globalThis.ASKGPT_COMPOSITION_ISOLATED = true;
+      const stop = (e) => e.stopPropagation();
+      const attach = (el) => {
+        if (!el || el.askgptIsolated) return;
+        el.askgptIsolated = true;
+        for (const type of ['compositionstart', 'compositionupdate', 'compositionend']) el.addEventListener(type, stop);
       };
+      document.addEventListener('focusin', (e) => attach(e.target.closest?.(SEL.editor)), true);
+      attach(document.activeElement?.closest?.(SEL.editor));
     },
     fileInput: () => first(SEL.fileInput),
     form: () => first(SEL.form),

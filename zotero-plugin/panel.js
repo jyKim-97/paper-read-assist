@@ -7,14 +7,6 @@ var PANEL_GROUP = 'askgpt';
 var PANEL_HOME = 'https://chatgpt.com/';
 var PANEL_WIDTH_PREF = 'extensions.askgpt.panelWidth';
 var PANEL_OPEN_PREF = 'extensions.askgpt.panelOpen';
-// A ChatGPT page left open for hours makes typing freeze every few seconds: Gecko's cycle collector
-// (the engine Zotero runs on; Chrome is not affected) works through objects the long-lived page has
-// piled up. Loading the page again clears that, so the panel reloads a page older than this many
-// minutes (0: never) when a job runs or while the panel sits unused. Stored as a string by the settings pane.
-var PANEL_REFRESH_PREF = 'extensions.askgpt.panelRefreshMinutes';
-var PANEL_REFRESH_DEFAULT = 30;
-var PANEL_IDLE_MS = 2 * 60 * 1000;
-var PANEL_IDLE_CHECK_MS = 60 * 1000;
 
 // A saved chat: /c/<uuid>. Right after the first message ChatGPT shows /c/local-chatgpt:<uuid> for a
 // moment before the server id; that temporary path must never be linked.
@@ -35,8 +27,6 @@ var CANONICAL_CHAT_URL = (url) => url && url.replace(/(\/g\/g-p-[0-9a-f]+)-[^/]+
 var Panel = {
   _chromeHandle: null,
   _runToken: 0,
-  // Jobs and renames in flight; the idle reload waits for them.
-  _busy: 0,
   // Set by bootstrap.js to record paper ↔ chat links.
   onChatCreated: null,
   onProjectResolved: null,
@@ -48,7 +38,8 @@ var Panel = {
       ['content', 'askgpt', 'content/'],
     ]);
     ChromeUtils.registerWindowActor(PANEL_ACTOR, {
-      child: { esModuleURI: 'chrome://askgpt/content/AskGPTChild.mjs' },
+      // DOMContentLoaded: the child sets up each page (see ASKGPT_DOM.isolateComposition).
+      child: { esModuleURI: 'chrome://askgpt/content/AskGPTChild.mjs', events: { DOMContentLoaded: {} } },
       matches: ['https://chatgpt.com/*'],
       messageManagerGroups: [PANEL_GROUP],
     });
@@ -85,7 +76,7 @@ var Panel = {
     const reload = doc.createXULElement('toolbarbutton');
     reload.id = 'askgpt-reload';
     reload.setAttribute('image', 'chrome://global/skin/icons/reload.svg');
-    reload.setAttribute('tooltiptext', 'Reload ChatGPT (fixes typing that freezes after the panel has been open a long time)');
+    reload.setAttribute('tooltiptext', 'Reload ChatGPT');
     reload.style.cssText = '-moz-context-properties: fill; fill: currentColor; padding: 2px; margin: 0;';
     reload.addEventListener('command', () => this.reload(win));
     bar.append(reload);
@@ -101,15 +92,10 @@ var Panel = {
 
     contextPane.after(splitter, pane);
     this._setOpen(win, Zotero.Prefs.get(PANEL_OPEN_PREF, true) === true);
-    win._askgptIdleTimer = win.setInterval(() => {
-      this._idleTick(win).catch((e) => Zotero.debug(`[askgpt] panel: idle check failed: ${e}`));
-    }, PANEL_IDLE_CHECK_MS);
   },
 
   removeFromWindow(win) {
     const doc = win.document;
-    if (win._askgptIdleTimer) win.clearInterval(win._askgptIdleTimer);
-    win._askgptIdleTimer = null;
     const pane = doc.getElementById('askgpt-pane');
     if (pane && !pane.collapsed) Zotero.Prefs.set(PANEL_WIDTH_PREF, Math.round(pane.getBoundingClientRect().width), true);
     for (const id of ['askgpt-splitter', 'askgpt-pane']) doc.getElementById(id)?.remove();
@@ -146,59 +132,12 @@ var Panel = {
     });
   },
 
-  _refreshMs() {
-    const minutes = parseInt(Zotero.Prefs.get(PANEL_REFRESH_PREF, true), 10);
-    return (Number.isFinite(minutes) && minutes >= 0 ? minutes : PANEL_REFRESH_DEFAULT) * 60000;
-  },
-
-  // How long the panel's current document has been loaded, counted from when it was first seen
-  // here (checked every minute). SPA navigation inside ChatGPT keeps the same document.
-  _docAge(browser) {
-    const doc = browser.browsingContext?.currentWindowGlobal || null;
-    if (doc !== browser._askgptDoc) {
-      browser._askgptDoc = doc;
-      browser._askgptDocSince = Date.now();
-    }
-    return Date.now() - browser._askgptDocSince;
-  },
-
-  _isStale(browser) {
-    const limit = this._refreshMs();
-    return limit > 0 && this._docAge(browser) > limit;
-  },
-
-  // Reloads the page and waits for the new document (and ok()), like _loadUntil.
-  async _reload(browser, ok = () => true, ms = 15000) {
-    const old = browser.browsingContext?.currentWindowGlobal;
-    const fresh = () => {
-      const doc = browser.browsingContext?.currentWindowGlobal;
-      return !!doc && doc !== old && browser.currentURI?.spec !== 'about:blank';
-    };
-    browser.reload();
-    const t0 = Date.now();
-    await Zotero.Promise.delay(500);
-    while (Date.now() - t0 < ms && !(fresh() && ok())) await Zotero.Promise.delay(250);
-    await Zotero.Promise.delay(800);
-  },
-
   // The panel's reload button.
   reload(win = Zotero.getMainWindow()) {
     const browser = win.document.getElementById('askgpt-browser');
     if (!browser || browser.currentURI?.spec === 'about:blank') return;
     Zotero.debug('[askgpt] panel: reload (button)');
     browser.reload();
-  },
-
-  // Reloads an old page only while nothing is going on: no job or rename running, nothing typed in
-  // the composer, no answer being written, and no key, click or scroll in the page for two minutes.
-  async _idleTick(win) {
-    const browser = win.document.getElementById('askgpt-browser');
-    if (!browser || this._busy || !this._isStale(browser)) return;
-    if (!/^https:\/\/chatgpt\.com\//.test(browser.currentURI?.spec || '')) return;
-    const state = JSON.parse(await this._eval(browser, 'JSON.stringify(ASKGPT_DOM.idleState())') || 'null');
-    if (!state || state.typed || state.generating || state.idleMs < PANEL_IDLE_MS || this._busy) return;
-    Zotero.debug(`[askgpt] panel: reloading a page open for ${Math.round(this._docAge(browser) / 60000)} min`);
-    await this._reload(browser);
   },
 
   async _eval(browser, expr, args) {
@@ -249,27 +188,14 @@ var Panel = {
   // job.chatUrl: the paper's linked chat. Without one (or with newChat) a new chat is opened in the
   // project, and its URL is reported through onChatCreated once ChatGPT creates it.
   async run(job) {
-    this._busy++;
-    try {
-      await this._run(job);
-    } finally {
-      this._busy--;
-    }
-  },
-
-  async _run(job) {
-    const browser = Zotero.getMainWindow().document.getElementById('askgpt-browser');
+    const doc = Zotero.getMainWindow().document;
+    const browser = doc.getElementById('askgpt-browser');
     const token = ++this._runToken;
     let fresh = !!job.newChat || !job.chatUrl;
     if (!fresh) {
       const url = CANONICAL_CHAT_URL(job.chatUrl);
       const want = Services.io.newURI(url).filePath;
       const here = () => PANEL_CHAT_ID(this._path(browser)) === PANEL_CHAT_ID(want);
-      // Already on the chat but the page is old: reload it first (see PANEL_REFRESH_PREF).
-      if (here() && this._isStale(browser)) {
-        Zotero.debug('[askgpt] panel: reloading an old page before the job');
-        await this._reload(browser, here);
-      }
       // Wait for the chat itself rather than for loading to end: ChatGPT keeps the document loading.
       for (let i = 0; i < 2 && !here(); i++) await this._loadUntil(browser, url, here);
       if (!here()) {
@@ -307,11 +233,9 @@ var Panel = {
   // Renames the open chat after the paper; a failure only costs the name.
   renameCurrentChat(title) {
     const browser = Zotero.getMainWindow().document.getElementById('askgpt-browser');
-    this._busy++;
     this._eval(browser, 'ASKGPT_DRIVER.renameChat(__args).then(() => "", (e) => String((e && e.message) || e))', title)
       .then((error) => error && Zotero.debug(`[askgpt] panel: rename failed: ${error}`))
-      .catch((e) => Zotero.debug(`[askgpt] panel: rename failed: ${e}`))
-      .finally(() => this._busy--);
+      .catch((e) => Zotero.debug(`[askgpt] panel: rename failed: ${e}`));
   },
 
   // A new chat gets its /c/<id> URL when its first message is sent, which for a quote may be minutes later.

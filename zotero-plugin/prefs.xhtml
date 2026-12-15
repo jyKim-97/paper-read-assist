@@ -15,11 +15,6 @@
 			<html:input id="askgpt-project" type="text" preference="extensions.askgpt.project" size="30"/>
 		</hbox>
 		<label class="form-text">Project name as shown in the ChatGPT sidebar, or its URL. Leave empty for plain new chats.</label>
-		<hbox align="center">
-			<label value="Reload the ChatGPT panel after (minutes):" control="askgpt-panel-refresh"/>
-			<html:input id="askgpt-panel-refresh" type="number" min="0" preference="extensions.askgpt.panelRefreshMinutes" size="5"/>
-		</hbox>
-		<label class="form-text">A ChatGPT page left open for hours makes typing in the panel freeze. An older page is reloaded when you use Ask GPT or the summary, or after two idle minutes. 0 turns this off.</label>
 	</groupbox>
 	<groupbox>
 		<label><html:h2>Summary prompts</html:h2></label>

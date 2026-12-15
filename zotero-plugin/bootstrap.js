@@ -115,7 +115,6 @@ function setDefaultPrefs() {
   const defaults = {
     [LANGUAGE_PREF]: DEFAULT_LANGUAGE,
     [PROJECT_PREF]: DEFAULT_PROJECT,
-    [PANEL_REFRESH_PREF]: String(PANEL_REFRESH_DEFAULT),
   };
   for (const [language, pref] of Object.entries(PROMPT_PREFS)) defaults[pref] = DEFAULT_PROMPTS[language];
   for (const [pref, value] of Object.entries(defaults)) {

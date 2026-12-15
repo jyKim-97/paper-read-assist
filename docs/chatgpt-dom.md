@@ -33,6 +33,7 @@ The Chrome extension and the Zotero panel find elements in the chatgpt.com page 
 - **Locale**: some checks (send, stop, upload failure) look at Korean or English text. For another UI language, add its wording in `chatgpt-dom.js`.
 - **Chat URLs**: links are stored in the `g-p-<hex>` form; only a real `/c/<uuid>` counts as a chat, and chats are compared by that id. A linked chat that does not open after two loads is reported, never unlinked. In the Zotero panel the document keeps `isLoadingDocument` true for 10 s or more, so the panel waits for the chat id in the address, not for loading to end.
 - **Renaming**: ChatGPT names a new chat itself around its first answer. The rename waits until no answer is running and the title has not changed for 4 s, renames, and checks again after 15 s and 30 s, renaming again if ChatGPT overwrote it (up to 3 times). It depends on the answer-in-progress selector, which is still unverified. It stops as soon as the page shows a different chat id, so a client-side move to another chat cannot rename that chat.
+- **IME composition (Zotero panel only)**: every composition event (about two per Hangul syllable) that bubbles to ChatGPT's React root makes React re-render the whole thread synchronously, re-parsing each answer's markdown and KaTeX. Under Gecko that froze typing for 0.2–0.5 s right after Zotero started and 1–3 s after hours. `ASKGPT_DOM.isolateComposition()` stops `compositionstart/update/end` on the focused ProseMirror editor, after ProseMirror's own listeners; IME input still works because ProseMirror and the browser handle it there. If ChatGPT ever needs those events at its React root (for example the composer misbehaves while typing Korean in the panel), this is the first thing to check. `scripts/ime-jank-test.js` measures it.
 - Sending is decided per job: "Ask GPT" only inserts the quote and leaves the caret after it; only "GPT summary" sends by itself.
 
 ## Fixing it
@@ -54,6 +55,12 @@ For other elements:
 6. Update the table and dates in this file.
 
 ## Verification log
+
+- 2026-12-15 (Zotero 10.0.10 panel, logged in, Zotero in front, a short chat with math): typed a Korean sentence through Gecko's IME path (`nsITextInputProcessor`, jamo by jamo) and timed event-loop gaps over 200 ms in the page.
+  - Without the fix: 4–11 freezes per sentence (0.2–0.5 s each). A profile put the time in React's synchronous re-render (react-markdown, remark/rehype, rehype-katex) scheduled from the composition events. English typing: no freezes. The same Korean typing into a plain Zotero textarea: no freezes.
+  - With `isolateComposition`: no freezes in 3 rounds of 176 characters, and the composer text matched what was typed exactly.
+  - Twenty panel navigations with the plugin's eval in between left no leaked windows (memory reporter), so the page loads and the sandbox are not a leak.
+  - Unverified: pressing Enter right after Korean input sends normally (ChatGPT's Enter handler reads `nativeEvent.isComposing`, which this does not touch).
 
 - 2026-12-15 (Zotero 10 panel, logged in): sampled `browser.currentURI` every 50 ms while sending a first message from the project page: `/g/<p>/project` → `/c/local-chatgpt:<uuid>` (3.2 s) → `/c/<uuid>` (3.8 s). Loading a linked chat: the address stays on `/c/<id>` (switching between the `g-p-<hex>` and `-<name>` forms) while `isLoadingDocument` stays true past 10 s.
 

@@ -3,8 +3,7 @@
 const SCRIPTS = ['chatgpt-dom.js', 'chatgpt-driver.js'];
 
 export class AskGPTChild extends JSWindowActorChild {
-  async receiveMessage(message) {
-    if (message.name !== 'eval') return null;
+  _ensureSandbox() {
     if (!this._sandbox) {
       const win = this.contentWindow;
       this._sandbox = new Cu.Sandbox(win, {
@@ -16,8 +15,24 @@ export class AskGPTChild extends JSWindowActorChild {
         Services.scriptloader.loadSubScript(`chrome://askgpt/content/${name}`, this._sandbox);
       }
     }
-    Cu.waiveXrays(this._sandbox).__args = Cu.cloneInto(message.data.args, this._sandbox);
-    const result = await Cu.evalInSandbox(message.data.expr, this._sandbox);
+    return this._sandbox;
+  }
+
+  // Every panel page: keep IME composition events away from ChatGPT's React (typing freezes otherwise).
+  handleEvent(event) {
+    if (event.type !== 'DOMContentLoaded') return;
+    try {
+      Cu.evalInSandbox('ASKGPT_DOM.isolateComposition()', this._ensureSandbox());
+    } catch (e) {
+      console.error('askgpt: isolateComposition failed', e);
+    }
+  }
+
+  async receiveMessage(message) {
+    if (message.name !== 'eval') return null;
+    const sandbox = this._ensureSandbox();
+    Cu.waiveXrays(sandbox).__args = Cu.cloneInto(message.data.args, sandbox);
+    const result = await Cu.evalInSandbox(message.data.expr, sandbox);
     return result == null ? null : String(result);
   }
 
