@@ -166,10 +166,9 @@ StatusEndpoint.prototype = {
   supportedMethods: ['POST'],
   supportedDataTypes: ['application/json'],
   init(req) {
-    const { ok, message, paperKey, chatUrl, stale, projectName, projectUrl } = req.data || {};
+    const { ok, message, paperKey, chatUrl, projectName, projectUrl } = req.data || {};
     if (projectName && projectUrl) rememberProjectUrl(projectName, projectUrl);
     if (paperKey && chatUrl) onChatCreated(paperKey, chatUrl);
-    if (paperKey && stale) setChatLink(paperKey, null);
     if (!ok) notify(`ChatGPT request failed: ${message || 'unknown error'}`, true);
     return 204;
   },
@@ -188,7 +187,29 @@ function paperInfo(reader) {
   const parent = item.parentItem;
   const title = (parent && parent.getField('title')) || item.getField('title') || item.getDisplayTitle();
   const paper = parent || item;
-  return { item, title, paperKey: `${paper.libraryID}/${paper.key}` };
+  return { item, title, chatName: chatName(paper, title), paperKey: `${paper.libraryID}/${paper.key}` };
+}
+
+// ChatGPT chat name: "<first author> <year> · <short title>", e.g. "Wiedemer 2023 · Provable Compositional Generalization".
+// The short title is Zotero's Short Title, else the title before a colon, cut to about 40 characters.
+const CHAT_NAME_TITLE_MAX = 40;
+function chatName(paper, title) {
+  const field = (name) => {
+    try { return paper.getField(name) || ''; } catch (e) { return ''; }
+  };
+  let author = '';
+  try {
+    const primary = Zotero.CreatorTypes.getPrimaryIDForType(paper.itemTypeID);
+    const creators = paper.getCreators();
+    const first = creators.find((c) => c.creatorTypeID === primary) || creators[0];
+    if (first) author = first.lastName || first.name || '';
+  } catch (e) {}
+  const year = (/\b(\d{4})\b/.exec(field('date')) || [])[1] || '';
+  let short = (field('shortTitle') || title.split(/:\s/)[0]).trim();
+  if (short.length > CHAT_NAME_TITLE_MAX) {
+    short = short.slice(0, CHAT_NAME_TITLE_MAX + 1).replace(/\s+\S*$/, '').replace(/[\s,;:–-]+$/, '') + '…';
+  }
+  return [[author, year].filter(Boolean).join(' '), short].filter(Boolean).join(' · ');
 }
 
 function quote(text) {
@@ -237,7 +258,7 @@ function onSelectionPopup({ reader, doc, params, append }) {
   btn.textContent = 'Ask GPT';
   btn.title = 'Quote the selection in the ChatGPT composer (not sent)';
   btn.addEventListener('click', async () => {
-    const { item, title, paperKey } = paperInfo(reader);
+    const { item, title, chatName, paperKey } = paperInfo(reader);
     try {
       // A new chat (no link, or the linked one was deleted) gets the paper attached; the runner drops
       // the file when the quote lands in an existing chat.
@@ -246,7 +267,7 @@ function onSelectionPopup({ reader, doc, params, append }) {
         return null;
       });
       const where = await deliver({
-        type: 'quote', send: false, ...projectFields(), paperKey, chatTitle: title, chatUrl: chatLinks()[paperKey], file, prompt: `[Paper: ${title} · p.${page}]\n${quote(text)}\n\n`,
+        type: 'quote', send: false, ...projectFields(), paperKey, chatTitle: chatName, chatUrl: chatLinks()[paperKey], file, prompt: `[Paper: ${title} · p.${page}]\n${quote(text)}\n\n`,
       });
       btn.textContent = where === 'waiting' ? 'Ask GPT (waiting for ChatGPT tab)' : 'Ask GPT ✓';
       notify(where === 'panel' ? 'Quoted in the ChatGPT panel.'
@@ -263,7 +284,7 @@ function onSelectionPopup({ reader, doc, params, append }) {
 // With a linked chat this only opens it; force (Shift+click) starts a new summary chat.
 async function summarize(reader, force) {
   try {
-    const { item, title, paperKey } = paperInfo(reader);
+    const { item, title, chatName, paperKey } = paperInfo(reader);
     const link = chatLinks()[paperKey];
     if (link && !force) {
       const where = await deliver({ type: 'open', ...projectFields(), paperKey, chatUrl: link });
@@ -272,7 +293,7 @@ async function summarize(reader, force) {
       return;
     }
     const file = await readAttachment(item);
-    const job = { type: 'summarize', send: true, newChat: true, ...projectFields(), paperKey, chatTitle: title, prompt: summaryPrompt(title), file };
+    const job = { type: 'summarize', send: true, newChat: true, ...projectFields(), paperKey, chatTitle: chatName, prompt: summaryPrompt(title), file };
     if (Panel.isOpen()) notify('Attaching the paper and asking for a summary in the ChatGPT panel.');
     const where = await deliver(job);
     if (where === 'chrome') notify('Sent the paper and summary request to ChatGPT in Chrome.');
@@ -314,7 +335,7 @@ function summarizeTooltip(reader) {
 
 // Links whatever chat is open (panel if open, else the Chrome tab) to the paper and names it after it.
 async function linkCurrentChat(reader) {
-  const { title, paperKey } = paperInfo(reader);
+  const { chatName, paperKey } = paperInfo(reader);
   if (Panel.isOpen()) {
     const url = Panel.currentChatUrl();
     if (!url) {
@@ -322,10 +343,10 @@ async function linkCurrentChat(reader) {
       return;
     }
     onChatCreated(paperKey, url);
-    Panel.renameCurrentChat(title);
+    Panel.renameCurrentChat(chatName);
     return;
   }
-  if (!enqueue({ type: 'link', paperKey, chatTitle: title })) notify('No ChatGPT tab is connected.', true);
+  if (!enqueue({ type: 'link', paperKey, chatTitle: chatName })) notify('No ChatGPT tab is connected.', true);
 }
 
 function showLinkMenu(reader, event) {
@@ -435,7 +456,6 @@ async function startup({ rootURI }) {
   Timer = ChromeUtils.importESModule('resource://gre/modules/Timer.sys.mjs');
   Services.scriptloader.loadSubScript(rootURI + 'panel.js');
   Panel.onChatCreated = onChatCreated;
-  Panel.onChatStale = (paperKey) => setChatLink(paperKey, null);
   Panel.onProjectResolved = rememberProjectUrl;
   await Zotero.initializationPromise;
   setDefaultPrefs();

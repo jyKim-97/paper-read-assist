@@ -94,20 +94,28 @@ globalThis.ASKGPT_DRIVER = (() => {
 
   // Names the open chat after the paper. ChatGPT names a new chat itself around its first answer and
   // that would overwrite ours, so wait for the answer and a settled title, and redo it if overwritten.
+  // Only the chat open when renaming started is ever renamed: if the page moves to another chat
+  // (client-side, so this script keeps running), stop instead of renaming that one.
+  const chatIdNow = () => (/\/c\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i.exec(document.location.pathname) || [])[1] || null;
+
   async function renameChat(title) {
     if (!title) return;
-    await waitFor(() => !D.isGenerating(), 10 * 60 * 1000, 'the answer to finish');
+    const id = chatIdNow();
+    if (!id) throw new Error('no saved chat is open');
+    const same = () => chatIdNow() === id;
+    await waitFor(() => !same() || !D.isGenerating(), 10 * 60 * 1000, 'the answer to finish');
     let last = null;
     let since = Date.now();
-    for (const t0 = Date.now(); Date.now() - t0 < 60000; await sleep(500)) {
+    for (const t0 = Date.now(); same() && Date.now() - t0 < 60000; await sleep(500)) {
       const now = D.chatTitle();
       if (now !== last) [last, since] = [now, Date.now()];
       else if (now && Date.now() - since > 4000) break;
     }
     for (let attempt = 0; attempt < 3; attempt++) {
+      if (!same()) return;
       if (D.chatTitle() !== title) await setTitle(title);
       await sleep(attempt === 0 ? 15000 : 30000);
-      if (D.chatTitle() === title) return;
+      if (!same() || D.chatTitle() === title) return;
     }
   }
 

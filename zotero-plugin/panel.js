@@ -8,7 +8,12 @@ var PANEL_HOME = 'https://chatgpt.com/';
 var PANEL_WIDTH_PREF = 'extensions.askgpt.panelWidth';
 var PANEL_OPEN_PREF = 'extensions.askgpt.panelOpen';
 
-var PANEL_CHAT_PATH = /^\/(?:g\/[^/]+\/)?c\/[0-9a-z-]{8,}/i;
+// A saved chat: /c/<uuid>. Right after the first message ChatGPT shows /c/local-chatgpt:<uuid> for a
+// moment before the server id; that temporary path must never be linked.
+var PANEL_CHAT_PATH = /^\/(?:g\/[^/]+\/)?c\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\/|$)/i;
+
+var CHAT_NOT_OPENED = 'Could not open the ChatGPT chat linked to this paper. If it was deleted, '
+  + 'right-click the summary button → Unlink chat (or open the right chat and choose "Link the chat open in ChatGPT").';
 
 var PROJECT_NOT_FOUND = (project) => `Could not find the ChatGPT project "${project}". `
   + 'Widen the panel or open the ChatGPT sidebar and try again (it is remembered once found).';
@@ -24,7 +29,6 @@ var Panel = {
   _runToken: 0,
   // Set by bootstrap.js to record paper ↔ chat links.
   onChatCreated: null,
-  onChatStale: null,
   onProjectResolved: null,
 
   register(rootURI) {
@@ -127,6 +131,14 @@ var Panel = {
     return browser.currentURI?.filePath || '';
   },
 
+  async _loadUntil(browser, url, ok, ms = 15000) {
+    this._load(browser, url);
+    const t0 = Date.now();
+    await Zotero.Promise.delay(500);
+    while (Date.now() - t0 < ms && !ok()) await Zotero.Promise.delay(250);
+    if (ok()) await Zotero.Promise.delay(800);
+  },
+
   async _loadAndSettle(browser, url) {
     this._load(browser, url);
     const t0 = Date.now();
@@ -160,12 +172,12 @@ var Panel = {
       const url = CANONICAL_CHAT_URL(job.chatUrl);
       const want = Services.io.newURI(url).filePath;
       const here = () => PANEL_CHAT_ID(this._path(browser)) === PANEL_CHAT_ID(want);
-      // A chat that only lands on the project page once is not taken for deleted; try once more.
-      for (let i = 0; i < 2 && !here(); i++) await this._loadAndSettle(browser, url);
+      // Wait for the chat itself rather than for loading to end: ChatGPT keeps the document loading.
+      for (let i = 0; i < 2 && !here(); i++) await this._loadUntil(browser, url, here);
       if (!here()) {
-        Zotero.debug(`[askgpt] panel: linked chat ${want} redirected to ${this._path(browser)}; unlinking`);
-        if (this.onChatStale) this.onChatStale(job.paperKey);
-        fresh = true;
+        // Never unlink on a failed load: a wrong guess loses a good link. The user can unlink from the menu.
+        Zotero.debug(`[askgpt] panel: linked chat ${want} did not open (at ${this._path(browser)})`);
+        throw new Error(CHAT_NOT_OPENED);
       }
     }
     if (fresh) {

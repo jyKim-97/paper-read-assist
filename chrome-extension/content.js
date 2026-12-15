@@ -4,7 +4,9 @@
   // A job that needs another page survives the reload in storage.local; the token in
   // sessionStorage ensures only the tab that navigated picks it up.
   const TOKEN_KEY = 'askgpt.pendingToken';
-  const CHAT_PATH = /^\/(?:g\/[^/]+\/)?c\/[0-9a-z-]{8,}/i;
+  // A saved chat: /c/<uuid>. Right after the first message ChatGPT shows /c/local-chatgpt:<uuid> for a
+  // moment before the server id; that temporary path must never be linked.
+  const CHAT_PATH = /^\/(?:g\/[^/]+\/)?c\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\/|$)/i;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const hooks = { focus: () => chrome.runtime.sendMessage({ type: 'focus' }) };
   let busy = false;
@@ -56,15 +58,17 @@
         return;
       }
       if (job._expect) {
-        await sleep(1200); // ChatGPT may still redirect client-side (e.g. a deleted chat)
+        // Give the client-side router time to settle on the chat (or away from it).
+        for (let i = 0; i < 20 && chatId(location.pathname) !== chatId(job._expect); i++) await sleep(250);
+        await sleep(800);
         // A chat that only lands on the project page once is not taken for deleted; try once more.
         if (chatId(location.pathname) !== chatId(job._expect) && !job._retried) {
           await navigate({ ...job, _retried: true }, location.origin + job._expect);
           return;
         }
+        // Never unlink on a failed load: a wrong guess loses a good link. The user can unlink from the menu.
         if (chatId(location.pathname) !== chatId(job._expect)) {
-          report(job, true, '', { stale: true });
-          job = { ...job, chatUrl: null, _expect: null, _arrived: false };
+          throw new Error('Could not open the ChatGPT chat linked to this paper. If it was deleted, right-click the summary button → Unlink chat.');
         }
       }
       if (!job._arrived) {

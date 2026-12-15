@@ -22,6 +22,7 @@ The Chrome extension and the Zotero panel find elements in the chatgpt.com page 
 | Rename item | a `[role="menu"] [role="menuitem"]` whose text starts with "이름 변경"/"Rename" (other items: 고정, 잠금, 공유, 보관, 삭제, 프로젝트 열기, 프로젝트로 이동, papers에서 제거) | ✅ Korean; English label is a guess | Same |
 | Rename input | `input[data-inline-rename-input]` (aria-label "채팅 제목") replaces the title, focused, holding the old name. Setting its value and pressing Enter saves; the name survives a reload | ✅ | Same |
 | Chat URL forms | A project chat is `/g/g-p-<hex>/c/<id>`; once open, the address bar shows `/g/g-p-<hex>-<name>/c/<id>`. Loading the `-<name>` form directly once landed on the project page instead of the chat (not reproduced on a second try) | ✅ | A linked chat taken for deleted, so Ask GPT opens a new chat |
+| New chat id | Sending the first message from the project page moves to `/c/local-chatgpt:<uuid>` (client-only, cannot be loaded) and about 0.6 s later to the server id `/c/<uuid>` (`xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`). Only the latter is linked (`PANEL_CHAT_PATH`, `CHAT_PATH`) | ✅ Zotero panel, 2026-12-15 |
 | Project | sidebar rows with `data-app-action-sidebar-project-label` (name) and `data-app-action-sidebar-project-id` (`g-p-…`). A new chat in it is `https://chatgpt.com/g/<id>/project` | ✅ | "Could not find the ChatGPT project" |
 
 ## Assumptions about behavior
@@ -30,8 +31,8 @@ The Chrome extension and the Zotero panel find elements in the chatgpt.com page 
 - **Drafts**: ChatGPT restores unsent drafts across pages (project pages included). Before an automatic send, a composer with text in it is left alone and Zotero is notified, so a draft of yours is never sent merged with the prompt.
 - **Finding the project**: a project given by name is found in the sidebar rows. A collapsed sidebar is opened briefly and closed again. The URL found is remembered in the Zotero preference `extensions.askgpt.projectUrls`, so the sidebar is not needed again. If it still cannot be found, set the project URL directly (see the README).
 - **Locale**: some checks (send, stop, upload failure) look at Korean or English text. For another UI language, add its wording in `chatgpt-dom.js`.
-- **Chat URLs**: links are stored in the `g-p-<hex>` form, chats are compared by their `/c/<id>` only, and a chat that lands elsewhere is loaded once more before it is taken for deleted.
-- **Renaming**: ChatGPT names a new chat itself around its first answer. The rename waits until no answer is running and the title has not changed for 4 s, renames, and checks again after 15 s and 30 s, renaming again if ChatGPT overwrote it (up to 3 times). It depends on the answer-in-progress selector, which is still unverified.
+- **Chat URLs**: links are stored in the `g-p-<hex>` form; only a real `/c/<uuid>` counts as a chat, and chats are compared by that id. A linked chat that does not open after two loads is reported, never unlinked. In the Zotero panel the document keeps `isLoadingDocument` true for 10 s or more, so the panel waits for the chat id in the address, not for loading to end.
+- **Renaming**: ChatGPT names a new chat itself around its first answer. The rename waits until no answer is running and the title has not changed for 4 s, renames, and checks again after 15 s and 30 s, renaming again if ChatGPT overwrote it (up to 3 times). It depends on the answer-in-progress selector, which is still unverified. It stops as soon as the page shows a different chat id, so a client-side move to another chat cannot rename that chat.
 - Sending is decided per job: "Ask GPT" only inserts the quote and leaves the caret after it; only "GPT summary" sends by itself.
 
 ## Fixing it
@@ -53,6 +54,8 @@ For other elements:
 6. Update the table and dates in this file.
 
 ## Verification log
+
+- 2026-12-15 (Zotero 10 panel, logged in): sampled `browser.currentURI` every 50 ms while sending a first message from the project page: `/g/<p>/project` → `/c/local-chatgpt:<uuid>` (3.2 s) → `/c/<uuid>` (3.8 s). Loading a linked chat: the address stays on `/c/<id>` (switching between the `g-p-<hex>` and `-<name>` forms) while `isLoadingDocument` stays true past 10 s.
 
 - 2026-12-11: checked with Claude in Chrome in the maintainer's Chrome.
   - Composer paste: tried on the home page, then undone to restore the existing draft.

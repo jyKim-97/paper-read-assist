@@ -68,10 +68,10 @@ A project given by name is looked up once in the ChatGPT sidebar (a collapsed si
 
 ### Paper ↔ chat links
 
-- When a new chat is created (the summary is sent, or you send your question under a quote), its URL is linked to the paper and the chat is **renamed to the paper's title** once ChatGPT has answered.
+- When a new chat is created (the summary is sent, or you send your question under a quote), its URL is linked to the paper and, once ChatGPT has answered, the chat is **renamed** `<first author> <year> · <short title>` (e.g. `Wiedemer 2023 · Provable Compositional Generalization…`). The short title is Zotero's *Short Title* field, else the title before a colon, cut to about 40 characters.
 - To link a chat yourself (for example an older summary), open it in ChatGPT and choose "Link the chat open in ChatGPT to this paper" from the summary button's right-click menu. It is renamed too.
 - Links are stored in `<Zotero data directory>/askgpt/chats.json` (usually `~/Zotero/askgpt/chats.json`). The file stays on this computer and is **not synced by Zotero**, so people sharing a group library never see your chats.
-- If a linked chat is deleted in ChatGPT, this is detected the next time it is opened: the link is dropped and a new chat is started.
+- A link is never dropped automatically. If the linked chat does not open (for example it was deleted in ChatGPT), Ask GPT reports it; unlink it from the right-click menu, or open the right chat and link it.
 
 ## Limitations
 
@@ -80,10 +80,12 @@ A project given by name is looked up once in the ChatGPT sidebar (a collapsed si
 - With several visible chatgpt.com tabs, which one takes a job is undefined. Use one tab.
 - Closing the tab while a job runs loses that job.
 - If you open a new chat and then move to another existing chat before sending, that chat may get linked to the paper. Unlink it from the right-click menu.
+- Renaming only ever touches the chat it started on; if you move to another chat while it waits for the answer, that chat is left alone and the new one keeps ChatGPT's name.
 - This automates the ChatGPT web page on your behalf, which is a gray area under OpenAI's terms. It only types what you trigger, in your own session.
 
 ## Status
 
+- 2026-12-15: Fixed new chats being linked by a temporary id: right after the first message ChatGPT shows `/c/local-chatgpt:<uuid>` for about half a second before the real id, and that path was saved; the next Ask GPT could not open it, dropped the link and started another chat. Only real chat ids are linked now, links are never dropped automatically, renaming stops if the page moves to another chat (it had renamed an unrelated chat), and chats are named `<author> <year> · <short title>`.
 - 2026-12-14: New paper chats are renamed to the paper's title; "Link the chat open in ChatGPT to this paper" menu item; linked chats are loaded through their `g-p-<hex>` URL and retried once, because the `-<name>` form once landed on the project page (v0.6.5). Renaming was checked in Chrome on a wide window; in the narrow Zotero panel it is unverified.
 - 2026-12-14: Fixed Ask GPT opening a new chat although the paper had a linked chat: ChatGPT writes a project chat's path in more than one form (`g-p-<hex>` or `g-p-<hex>-<name>`), which looked like a deleted chat. Chats are now compared by their `/c/<id>` (v0.6.4).
 - 2026-12-14: Separate Korean and English summary prompts, editable in the settings pane; the Korean one keeps technical terms in English (v0.6.3). Not yet tried in Zotero.
