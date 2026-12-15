@@ -21,6 +21,7 @@ globalThis.ASKGPT_DRIVER = (() => {
     return bytes;
   }
 
+  // Starts the upload and returns once ChatGPT shows the file; waitUploaded() waits for the rest.
   async function attach(file, composer) {
     const dt = new DataTransfer();
     dt.items.add(new File([base64ToBytes(file.base64)], file.name, { type: file.mime }));
@@ -35,7 +36,14 @@ globalThis.ASKGPT_DRIVER = (() => {
       }
     }
     await waitFor(() => D.hasAttachment(file.name), 30000, 'the attachment chip');
+  }
+
+  async function waitUploaded() {
     // The send button stays enabled during upload; the chip's progress bar is the reliable signal.
+    // The bar appears about 0.2 s after the chip, so first wait for the upload to start: checking for
+    // "no bar" right away passed at once and sent mid-upload, and ChatGPT then shows neither the
+    // file nor the message until the upload is done (about 10 s for a 2 MB paper).
+    for (const t0 = Date.now(); Date.now() - t0 < 5000 && !D.isUploading() && !D.uploadFailed();) await sleep(100);
     await waitFor(() => !D.isUploading() || D.uploadFailed(), 180000, 'the upload to finish');
     if (D.uploadFailed()) throw new Error('ChatGPT failed to upload the file');
   }
@@ -61,7 +69,10 @@ globalThis.ASKGPT_DRIVER = (() => {
   async function run(job, hooks = {}) {
     const composer = await waitFor(D.composer, 20000, 'the composer');
     if (!job.send) {
-      if (job.file) await attach(job.file, composer);
+      if (job.file) {
+        await attach(job.file, composer);
+        await waitUploaded();
+      }
       if (hooks.focus) await hooks.focus();
       const sep = D.composerText(composer) ? '\n' : '';
       insertText(composer, sep + job.prompt);
@@ -70,8 +81,10 @@ globalThis.ASKGPT_DRIVER = (() => {
     await waitFor(() => !D.isGenerating(), 10 * 60 * 1000, 'the previous answer to finish');
     // ChatGPT restores unsent drafts across pages; never send our prompt merged with the user's draft.
     if (D.composerText(composer)) throw new Error('Not sent: the ChatGPT composer already has a draft');
+    // The prompt goes in while the file uploads, so both show at once; sending waits for the upload.
     if (job.file) await attach(job.file, composer);
     insertText(composer, job.prompt);
+    if (job.file) await waitUploaded();
     const btn = await waitFor(() => {
       const b = D.sendButton();
       return b && !b.disabled ? b : null;

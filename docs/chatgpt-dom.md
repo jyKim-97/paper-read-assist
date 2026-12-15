@@ -27,7 +27,7 @@ The Chrome extension and the Zotero panel find elements in the chatgpt.com page 
 
 ## Assumptions about behavior
 
-- **Upload finished**: the send button stays **enabled** during an upload, so completion is judged by the progress bar disappearing.
+- **Upload finished**: the send button stays **enabled** during an upload, so completion is judged by the progress bar disappearing. The bar appears about 0.2–0.3 s after the file chip, so the driver first waits (up to 5 s) for it to appear. Sending earlier makes ChatGPT clear the composer and show neither the file nor the message until the upload ends (about 9–12 s for a 2 MB PDF, the same in Chrome). The prompt is inserted while the file uploads.
 - **Drafts**: ChatGPT restores unsent drafts across pages (project pages included). Before an automatic send, a composer with text in it is left alone and Zotero is notified, so a draft of yours is never sent merged with the prompt.
 - **Finding the project**: a project given by name is found in the sidebar rows. A collapsed sidebar is opened briefly and closed again. The URL found is remembered in the Zotero preference `extensions.askgpt.projectUrls`, so the sidebar is not needed again. If it still cannot be found, set the project URL directly (see the README).
 - **Locale**: some checks (send, stop, upload failure) look at Korean or English text. For another UI language, add its wording in `chatgpt-dom.js`.
@@ -55,6 +55,8 @@ For other elements:
 6. Update the table and dates in this file.
 
 ## Verification log
+
+- 2026-12-15 (Zotero 10.0.10 panel): summary flow timed with the real driver and the send click replaced by a recorder. Before: the send click came 0.1 s after attaching, before the progress bar (0.3 s). After: file chip and prompt at 0.1 s, bar at 0.3 s, send right after the bar disappears (9–12 s). The project page itself was usable 1.6–2 s after leaving any linked chat. The same PDF uploaded in Chrome took 8.3 s.
 
 - 2026-12-15 (Zotero 10.0.10 panel, logged in, Zotero in front, a short chat with math): typed a Korean sentence through Gecko's IME path (`nsITextInputProcessor`, jamo by jamo) and timed event-loop gaps over 200 ms in the page.
   - Without the fix: 4–11 freezes per sentence (0.2–0.5 s each). A profile put the time in React's synchronous re-render (react-markdown, remark/rehype, rehype-katex) scheduled from the composition events. English typing: no freezes. The same Korean typing into a plain Zotero textarea: no freezes.
